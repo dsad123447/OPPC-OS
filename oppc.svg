@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<title>OPPC • Orbit</title>
+<path fill="#101825" d="M37 3H91Q125 3 125 37V91Q125 125 91 125H37Q3 125 3 91V37Q3 3 37 3Z"/>
+<g transform="rotate(-32 64 64)">
+<path fill="#66dace" d="M17 60a47 47 0 0 1 94 0H93a29 29 0 0 0-58 0Z"/>
+<path fill="#edf6fa" d="M111 68a47 47 0 0 1-94 0h18a29 29 0 0 0 58 0Z"/>
+<path fill="#ff9859" d="M52 51h16a13 13 0 0 1 0 26H52Z"/>
+</g></svg>
