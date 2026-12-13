@@ -5,6 +5,8 @@
 **Orange Pi PC v1.3 · Allwinner H3 · armhf**  
 Debian 13 / Armbian · Openbox · GTK 3 · Python 3
 
+**[Поддержать OPPC · Support OPPC · 支持 OPPC](https://www.donationalerts.com/r/fredich_zar)**<br>DonationAlerts · fredich_zar
+
 [Русский](#русский) · [English](#english) · [简体中文](#简体中文)
 
 [Windows USB updater](https://github.com/dsad123447/OPPC-OS/raw/refs/heads/main/downloads/OPPC-2.5-USB.exe) · [Desktop package](https://github.com/dsad123447/OPPC-OS/raw/refs/heads/main/downloads/OPPC-Update-2.5.deb) · [Source and tests](https://github.com/dsad123447/OPPC-OS/raw/refs/heads/main/downloads/OPPC-2.5-Source.zip) · [SHA-256](https://github.com/dsad123447/OPPC-OS/raw/refs/heads/main/downloads/SHA256SUMS-2.5.txt) · [Startup sound](./orbit.wav)
