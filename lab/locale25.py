@@ -4,7 +4,7 @@ from pathlib import Path
 root=Path(sys.argv[1]) if len(sys.argv)>1 else Path("/usr")
 counter=0
 for app in ("lad-start","lad-settings","oppc-run","oppc-updates","oppc-tasks",
-            "oppc-home","oppc-display","oppc-backgrounds","oppc-link","oppc-notify"):
+            "oppc-home","oppc-display","oppc-backgrounds","oppc-link","oppc-notify","oppc-clock"):
     program=root/"bin"/app
     tree=ast.parse(program.read_text(encoding="utf-8"))
     labels=[n for n in ast.walk(tree) if isinstance(n,ast.Call)

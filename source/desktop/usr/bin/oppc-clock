@@ -1,0 +1,34 @@
+#!/usr/bin/python3
+import sys,gi,subprocess
+gi.require_version("Gtk","3.0")
+from gi.repository import Gtk,GLib
+sys.path.insert(0,"/usr/lib/lad")
+from oppc_i18n import t,LANGUAGE
+from regions import current,picker
+from visual import style
+title=t("Регион и время","Region and time","地区和时间")
+win=Gtk.Window(title=title)
+style(win)
+win.set_border_width(18)
+win.set_position(Gtk.WindowPosition.CENTER)
+win.connect("destroy",lambda *_:Gtk.main_quit())
+panel=picker(t,LANGUAGE,current())
+win.add(panel)
+status=Gtk.Label(xalign=0,wrap=True,max_width_chars=46)
+panel.add(status)
+sync=Gtk.Button(label=t("Применить и синхронизировать","Apply and sync now","应用并立即同步"))
+panel.add(sync)
+def save(*_):
+    panel.set_sensitive(False)
+    target=panel.zone.get_active_id()
+    proc=subprocess.Popen(["oppc-admin","clock",target])
+    def done():
+        if proc.poll() is None:return True
+        panel.set_sensitive(True)
+        success=proc.returncode==0 and current()==target
+        status.set_text(t("Запрос отправлен. Если часы на панели не изменились, войдите заново.","Sync requested. Sign in again if the panel still shows the old time.","已请求同步。若面板时间未变，请重新登录。") if success else t("Проверьте права администратора и службу времени.","Check administrator access and the time service.","请检查管理员权限和时间服务。"))
+        return False
+    GLib.timeout_add(500,done)
+sync.connect("clicked",save)
+win.show_all()
+Gtk.main()

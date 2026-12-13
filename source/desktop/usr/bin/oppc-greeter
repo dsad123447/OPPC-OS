@@ -133,7 +133,7 @@ class Gate(Gtk.Window):
     def tick(self):
         self.clock.set_markup('<span size="74000" weight="light">'+time.strftime("%H:%M")+'</span>')
         self.date.set_markup('<span size="large">'+time.strftime("%d.%m.%Y")+'   ·   OPPC OS</span>')
-        GLib.timeout_add_seconds(max(1,60-time.localtime().tm_sec),self.tick)
+        GLib.timeout_add(min(5000, max(250, int((60-time.time()%60)*1000)+30)),self.tick)
         return False
     def key(self,_,event):
         if self.stack.get_visible_child_name()=="intro" and event.keyval in (Gdk.KEY_F2,Gdk.KEY_F5):

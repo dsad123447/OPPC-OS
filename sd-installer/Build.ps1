@@ -2,9 +2,9 @@ param([Parameter(Mandatory=$true)][string]$UpdatePath, [Parameter(Mandatory=$tru
 $ErrorActionPreference = 'Stop'
 $firmware = (Resolve-Path -LiteralPath $ImagePath).Path
 $dest = [IO.Path]::GetFullPath($OutputPath)
-if ((Get-FileHash -LiteralPath $firmware -Algorithm SHA256).Hash -ne 'e054a71d9d61032dfdb34bc2c008595b9a45e783e492367372b5d83317236ad3') { throw 'Unexpected firmware.' }
+if ((Get-FileHash -LiteralPath $firmware -Algorithm SHA256).Hash -ne 'f6327619bc080ac8f59e26162520b2eda77acad5d08c18bdccf42f37f6bc99b9') { throw 'Unexpected firmware.' }
 $update = (Resolve-Path -LiteralPath $UpdatePath).Path
-if ((Get-FileHash -LiteralPath $update).Hash -ne '815fdd95ca9af32b6a889ea570c8e1cb4ce160eed7c0b7993798bd9456a00d76') { throw 'Unexpected desktop package.' }
+if ((Get-FileHash -LiteralPath $update).Hash -ne '58e4c419ba85a51212f852b0a61ae4e636c9f01f49b71656f592bbc52518331f') { throw 'Unexpected desktop package.' }
 $cc = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 Push-Location $PSScriptRoot
 try {

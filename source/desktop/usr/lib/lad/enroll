@@ -32,6 +32,11 @@ def create(data):
         if saved not in ([name,entry.pw_uid if entry else None,mode],[name,entry.pw_uid if entry else None] if mode=="password" else None):return "pending"
     elif entry or Path("/home",name).exists() or Path("/home",name).is_symlink():return "taken"
     if any(1000<=p.pw_uid<60000 and p.pw_name not in ("lad",name) for p in pwd.getpwall()):return "closed"
+    zone=data.get("timezone")
+    if zone is not None:
+        if not isinstance(zone,str):return "invalid"
+        try:sp.run(["/usr/lib/lad/set-clock",zone],check=True)
+        except sp.CalledProcessError:return "clock"
     if not entry:
         if any(group.gr_name==name for group in grp.getgrall()):return "taken"
         groups=",".join(g.gr_name for g in grp.getgrall() if g.gr_name in ("audio","video","render","netdev","plugdev","sudo"))

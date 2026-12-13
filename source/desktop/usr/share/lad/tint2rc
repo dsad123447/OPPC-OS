@@ -57,6 +57,7 @@ time2_font = Sans 8
 clock_font_color = #e4eef9 100
 clock_padding = 6 0
 clock_lclick_command = lad-action calendar
+clock_rclick_command = oppc-clock
 tooltip_padding = 6 4
 tooltip_font = Sans 9
 tooltip_font_color = #ffffff 100

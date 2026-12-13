@@ -14,7 +14,7 @@ def read(key,default):
 
 class Welcome(Gtk.Window):
     def __init__(self):
-        super().__init__(title="OPPC OS 2.5")
+        super().__init__(title="OPPC OS 2.6")
         self.connect("delete-event",lambda *_:first)
         self.connect("destroy",lambda *_:Gtk.main_quit())
         self.set_position(Gtk.WindowPosition.CENTER)
@@ -63,7 +63,7 @@ class Welcome(Gtk.Window):
         banner=Gtk.Box(spacing=10)
         banner.add(Gtk.Image.new_from_pixbuf(self.logo()))
         brand=Gtk.Label()
-        brand.set_markup("<b>OPPC OS</b>   2.5")
+        brand.set_markup("<b>OPPC OS</b>   2.6")
         banner.add(brand)
         if first:
             self.input_button=Gtk.Button()
@@ -78,7 +78,7 @@ class Welcome(Gtk.Window):
         self.stack.set_homogeneous(False)
         box.add(self.stack)
         self.pages=[]
-        for i in range(3):
+        for i in range(4):
             pane=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=5 if self.compact else 9)
             self.stack.add_named(pane,str(i))
             self.pages.append(pane)
@@ -99,6 +99,8 @@ class Welcome(Gtk.Window):
         self.pages[0].add(self.theme)
         self.intro=Gtk.Label(xalign=0,wrap=True,max_width_chars=48)
         self.pages[0].add(self.intro)
+        self.region=None
+        self.zone_id=None
         self.mode=Gtk.ComboBoxText()
         self.pages[1].add(self.mode)
         self.warning=Gtk.Label(xalign=0,wrap=True,max_width_chars=48)
@@ -124,7 +126,7 @@ class Welcome(Gtk.Window):
         box.add(self.error)
         footer=Gtk.Box(spacing=8)
         self.back=Gtk.Button()
-        self.back.connect("clicked",lambda *_:self.go(0))
+        self.back.connect("clicked",lambda *_:self.go(3 if self.index==1 else 0))
         footer.add(self.back)
         self.next=Gtk.Button()
         self.next.set_name("next")
@@ -175,9 +177,13 @@ class Welcome(Gtk.Window):
             if k in (Gdk.KEY_Return,Gdk.KEY_KP_Enter) and self.get_focus() in self.lang_buttons:
                 self.advance()
                 return True
-        if self.index==1 and k==Gdk.KEY_Escape:
+        if self.index==3 and k in (Gdk.KEY_Return,Gdk.KEY_KP_Enter) and self.get_focus() in (self.region.zone,self.region.country):
+            if self.get_focus()==self.region.country:self.region.zone.grab_focus()
+            else:self.advance()
+            return True
+        if self.index in (1,3) and k==Gdk.KEY_Escape and self.back.get_sensitive():
             self.peek.set_active(False)
-            self.go(0)
+            self.go(3 if self.index==1 else 0)
             return True
         return False
     def logo(self):
@@ -188,14 +194,23 @@ class Welcome(Gtk.Window):
         return None
     def tr(self,r,e,z):return {"ru":r,"en":e,"zh":z}[self.language.get_active_id()]
     def go(self,i):
+        if self.region is not None:
+            self.zone_id=self.region.zone.get_active_id()
+            self.region.destroy()
+            self.region=None
         self.index=i
         t=self.tr
+        if i==3:
+            from regions import picker
+            self.region=picker(t,self.language.get_active_id(),self.zone_id)
+            self.pages[3].add(self.region)
+            self.region.show_all()
         self.stack.set_visible_child_name(str(i))
-        self.step.set_text(f"{i+1} / 3" if first else "")
-        self.back.set_visible(i==1)
+        self.step.set_text(str([1,3,4,2][i])+" / 4" if first else "")
+        self.back.set_visible(i in (1,3))
         self.back.set_label(t("Назад","Back","返回"))
         self.error.set_text("")
-        title=[t("Добро пожаловать","Welcome","欢迎"),t("Создайте свой профиль","Create your account","创建本地账户"),t("Всё готово","You're ready","设置完成")][i]
+        title=[t("Добро пожаловать","Welcome","欢迎"),t("Создайте свой профиль","Create your account","创建本地账户"),t("Всё готово","You're ready","设置完成"),t("Регион и время","Region and time","地区和时间")][i]
         self.heading.set_markup('<span size="xx-large"><b>'+title+'</b></span>')
         self.intro.set_text(t("Выберите язык и тему. Для локальной записи не нужны почта и интернет.","Choose your language and theme. No email or internet required.","选择语言和主题。无需电子邮件或网络。") if first else t("Настройки применятся при следующем входе. Имя пользователя и пароль сохранятся.","Changes apply at next login. Your login and password stay the same.","下次登录时生效。账号和密码保持不变。"))
         if i==0:
@@ -220,8 +235,9 @@ class Welcome(Gtk.Window):
         for e,label in zip(self.fields,[t("Логин латиницей (A–Z, a–z)","Username (A–Z, a–z)","用户名 (A–Z, a–z)"),t("Пароль от 8 символов","Password, 8+ characters","密码至少8个字符"),t("Повторите пароль","Repeat password","确认密码")]):e.set_placeholder_text(label)
         self.hint.set_text(t("EN / RU    •    Alt + Shift для смены раскладки","EN / RU   •   Alt + Shift switches layout","EN / RU   •   Alt + Shift 切换输入法"))
         self.peek.set_label(t("Показать пароль","Show password","显示密码"))
-        self.next.set_label([t("Далее","Next","下一步"),t("Создать","Create","创建"),t("Перезагрузить","Restart","重启")][i] if first else t("Сохранить","Save","保存"))
+        self.next.set_label([t("Далее","Next","下一步"),t("Создать","Create","创建"),t("Перезагрузить","Restart","重启"),t("Далее","Next","下一步")][i] if first else t("Сохранить","Save","保存"))
         if i==0:self.lang_buttons[self.language.get_active()].grab_focus()
+        elif i==3:self.region.country.grab_focus()
         elif i==1:self.fields[0].grab_focus()
         else:self.next.grab_focus()
     def mode_changed(self,*_):
@@ -247,7 +263,8 @@ class Welcome(Gtk.Window):
             save(STATE/"theme",self.theme.get_active_id())
             self.destroy()
             return
-        if self.index==0:return self.go(1)
+        if self.index==0:return self.go(3)
+        if self.index==3:return self.go(1)
         if self.index==2:
             if subprocess.call(["systemctl","reboot"]):self.error.set_text(t("Перезагрузите устройство вручную.","Restart manually.","请手动重启。"))
             return
@@ -262,7 +279,7 @@ class Welcome(Gtk.Window):
         self.back.set_sensitive(False)
         self.stack.set_sensitive(False)
         self.error.set_text(t("Создаём профиль…","Creating account…","正在创建账户…"))
-        data=dict(mode=mode,login=name,password=pw,language=self.language.get_active_id(),theme=self.theme.get_active_id())
+        data=dict(timezone=self.zone_id,mode=mode,login=name,password=pw,language=self.language.get_active_id(),theme=self.theme.get_active_id())
         import threading
         threading.Thread(target=self.submit,args=(data,),daemon=True).start()
     def submit(self,data):
@@ -285,6 +302,7 @@ class Welcome(Gtk.Window):
             if self.mode.get_active_id()!="password":self.summary.set_text(self.fields[0].get_text()+"\n"+t("Профиль готов. Для входа выберите его и нажмите «Войти».","Ready. Select your profile and press Sign in.","选择账户并点击登录。"))
             self.go(2)
         elif result=="password":self.error.set_text(t("Не удалось проверить сохранённый пароль. Задайте новый.","Password verification failed. Choose another.","密码验证失败。"))
+        elif result=="clock":self.error.set_text(t("Проверьте часовой пояс и службу времени.","Check the time zone and time service.","请检查时区和时间服务。"))
         elif result=="taken":self.error.set_text(t("Имя уже занято.","Username taken.","用户名已存在。"))
         elif result=="pending":self.error.set_text(t("Введите ранее выбранное имя.","Use the previous username.","请使用上次的用户名。"))
         else:self.error.set_text(t("Не удалось завершить настройку. Повторите попытку.","Setup failed. Please retry.","设置失败，请重试。"))
