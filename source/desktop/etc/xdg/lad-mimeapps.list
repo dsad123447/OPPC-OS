@@ -2,7 +2,7 @@
 application/x-oppc-link=oppc-link.desktop;
 application/vnd.debian.binary-package=oppc-deb.desktop;
 application/x-deb=oppc-deb.desktop;
-inode/directory=thunar.desktop;
+inode/directory=oppc-home.desktop;thunar.desktop;
 video/mp4=lad-video.desktop;
 video/webm=lad-video.desktop;
 video/x-matroska=lad-video.desktop;

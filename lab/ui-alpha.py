@@ -5,6 +5,7 @@ from gi.repository import Gtk,Gdk,GLib
 sys.argv=["oppc-welcome","--first"]
 ns=runpy.run_path("/usr/bin/oppc-welcome",run_name="Wizard")
 w=ns["Welcome"]()
+assert "v0.2.7 Alpha" in w.get_title()
 gate=runpy.run_path("/usr/bin/oppc-greeter",run_name="GateTest")
 class Mock:
     def connect(self,*args):pass
@@ -18,7 +19,7 @@ class Mock:
 def capture(name):
     screen=Gdk.get_default_root_window()
     image=Gdk.pixbuf_get_from_window(screen,0,0,screen.get_width(),screen.get_height())
-    image.savev("/tmp/oppc25-"+name+".png","png",[],[])
+    image.savev("/tmp/OPPC-OS-v0.2.7-Alpha-"+name+".png","png",[],[])
 def check():
     global g
     import subprocess
@@ -49,6 +50,19 @@ def check():
     capture("zh")
     w.lang_buttons[0].clicked()
     w.next.clicked()
+    assert w.index==3 and w.region.zone.get_active_id()=="Europe/Moscow"
+    yield 1600
+    capture("region")
+    assert w.region.country.set_active_id("CN")
+    assert w.region.zone.get_active_id()=="Asia/Shanghai"
+    assert w.region.country.set_active_id("RU")
+    assert w.region.zone.set_active_id("Asia/Yekaterinburg")
+    w.next.clicked()
+    assert w.zone_id=="Asia/Yekaterinburg" and w.index==1
+    w.back.clicked()
+    assert w.region.zone.get_active_id()=="Asia/Yekaterinburg"
+    w.next.clicked()
+    print("REGION_OK",flush=True)
     for e,v in zip(w.fields,["ALEX","abc12345","abc12346"]):e.set_text(v)
     w.next.clicked()
     assert w.index==1 and w.error.get_text()

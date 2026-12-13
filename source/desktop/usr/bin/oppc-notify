@@ -10,5 +10,5 @@ if (STATE/"auto-check").exists():
         current=sp.check_output(["dpkg-query","-W","-f=${Version}","lad-desktop"],text=True).strip()
         m,_=lan.check(host,current)
         lan.report(host,STATE)
-        if m:sp.run(["notify-send","OPPC OS "+m["version"],"Win+I → "+t("Обновления","Updates","更新")],timeout=10)
+        if m:sp.run(["notify-send","OPPC OS "+lan.release_name(m["version"]),"Win+I → "+t("Обновления","Updates","更新")],timeout=10)
     except Exception:pass

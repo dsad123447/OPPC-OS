@@ -9,9 +9,9 @@ namespace LadSD {
         public static string T(string r,string e,string z){return Language=="en"?e:Language=="zh"?z:r;}
     }
     internal static class Image {
-        internal const long Size = 5368709120L, PackedSize = 1094463975L;
-        internal const string PackedHash = "f6327619bc080ac8f59e26162520b2eda77acad5d08c18bdccf42f37f6bc99b9";
-        internal const string RawHash = "f70ce2dc0a593188690c1ff49f67cccc1f25eaf4cac19a3974ce50828ec75080";
+        internal const long Size = 5368709120L, PackedSize = 1094208996L;
+        internal const string PackedHash = "4db9194826c1e778128ce8b1aa1c051756211786b6c59f6d001ad7d51bfe2cd7";
+        internal const string RawHash = "683c6ca4fd52fda230d1d224493d3f4a13446a4e29c99724bfe286b62213710f";
         static void Check(byte[] digest, string expected) {
             if (!String.Equals(BitConverter.ToString(digest).Replace("-", ""), expected, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(TextUI.T("Контрольная сумма не совпала.","Checksum mismatch.","校验和不匹配。"));

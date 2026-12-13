@@ -1,3 +1,0 @@
-ac5b24d8a82ff33195003a5d9279a947a120ff6c5b1fbe869282d91eef06fa6d  OPPC-2.5-Source.zip
-e55db3a6795aabdce7eb0a4abd5d953aab94d2f3d82855b9a30ddec2f8b05a35  OPPC-2.5-USB.exe
-815fdd95ca9af32b6a889ea570c8e1cb4ce160eed7c0b7993798bd9456a00d76  OPPC-Update-2.5.deb

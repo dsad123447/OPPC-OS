@@ -1,0 +1,65 @@
+"""Local filesystem work for OPPC Files. No GTK calls from worker threads."""
+from pathlib import Path
+import os, stat, json, subprocess, shutil
+
+def flatten(devices, transport=None, removable=False, model=None):
+    for d in devices:
+        if d.get("type") in ("loop","rom","zram"):continue
+        bus=d.get("tran") or transport
+        hot=removable or bool(d.get("rm")) or bus=="usb"
+        product=d.get("model") or model
+        path=d.get("mountpoint")
+        if path and not path.startswith("/"):path=None
+        if d.get("fstype") not in (None,"","swap","LVM2_member","linux_raid_member") and not d.get("name","").startswith("zram"):
+            yield dict(d,mountpoint=path,hot=hot,bus=bus,model=product)
+        yield from flatten(d.get("children") or (),bus,hot,product)
+
+def volumes():
+    result=[]
+    try:
+        data=subprocess.check_output(["lsblk","-Jb","-o","NAME,PATH,TYPE,FSTYPE,LABEL,SIZE,RO,RM,TRAN,MOUNTPOINT,FSSIZE,FSAVAIL,FSUSED,UUID,MODEL"],text=True,timeout=6)
+        result=list(flatten(json.loads(data)["blockdevices"]))
+    except (OSError,subprocess.SubprocessError,ValueError):
+        pass
+    if not any(d["mountpoint"]=="/" for d in result):
+        usage=shutil.disk_usage("/")
+        result.insert(0,dict(name="OPPC",mountpoint="/",fssize=usage.total,fsused=usage.used,fsavail=usage.free,hot=False))
+    return sorted(result,key=lambda d:(d["mountpoint"]!="/",not d["hot"],d["name"]))
+
+def may_unmount(path):
+    return bool(path and (path.startswith("/media/") or path.startswith("/run/media/") or path.startswith("/mnt/")) and ".." not in Path(path).parts)
+
+def valid_name(name):
+    return bool(name.strip()) and name not in (".","..") and "/" not in name and "\0" not in name
+
+def scan(folder,hidden,cancel):
+    entries=[]
+    with os.scandir(folder) as it:
+        for item in it:
+            if cancel.is_set():return []
+            if not hidden and item.name.startswith("."):continue
+            # GTK strings must be UTF-8. Do not map an invalid byte to another file.
+            try:item.name.encode("utf-8")
+            except UnicodeError:continue
+            try:
+                info=item.stat(follow_symlinks=False)
+                isdir=stat.S_ISDIR(info.st_mode) or (item.is_symlink() and item.is_dir())
+                entries.append((item.path,isdir,info.st_size,int(info.st_mtime)))
+            except OSError:continue
+    entries.sort(key=lambda x:(not x[1],x[0].casefold()))
+    return entries
+
+class History:
+    def __init__(self,path):
+        self.items=[path]
+        self.index=0
+    @property
+    def path(self):return self.items[self.index]
+    def visit(self,path):
+        if path==self.path:return
+        self.items=self.items[:self.index+1]+[path]
+        self.items=self.items[-80:]
+        self.index=len(self.items)-1
+    def step(self,delta):
+        if 0<=self.index+delta<len(self.items):self.index+=delta
+        return self.path

@@ -133,7 +133,7 @@ class Center(Gtk.Window):
         if not m:
             self.finish(t("Установлена актуальная версия OPPC.","OPPC is up to date.", "OPPC 已是最新版本。"))
             return
-        dialog=Gtk.MessageDialog(transient_for=self,modal=True,buttons=Gtk.ButtonsType.CANCEL,text="OPPC   "+self.current+" → "+m["version"])
+        dialog=Gtk.MessageDialog(transient_for=self,modal=True,buttons=Gtk.ButtonsType.CANCEL,text="OPPC   "+lan.release_name(self.current)+" → "+lan.release_name(m["version"]))
         dialog.format_secondary_text(m["notes"]+"\n\n"+str((m["size"]+1023)//1024)+" KiB")
         dialog.add_button(t("Скачать и установить","Download and install", "下载并安装"),Gtk.ResponseType.OK)
         ok=dialog.run()==Gtk.ResponseType.OK
@@ -150,7 +150,7 @@ class Center(Gtk.Window):
         self.worker(job,lambda args:self.start(*args))
     def refresh(self):
         self.current=version()
-        self.title.set_markup("<big><b>OPPC OS   "+GLib.markup_escape_text(self.current)+"</b></big>")
+        self.title.set_markup("<big><b>OPPC OS   "+GLib.markup_escape_text(lan.release_name(self.current))+"</b></big>")
     def choose(self):
         picker=Gtk.FileChooserNative.new("OPPC · .deb",self,Gtk.FileChooserAction.OPEN,None,None)
         filt=Gtk.FileFilter()
@@ -162,7 +162,7 @@ class Center(Gtk.Window):
         try:new,digest=inspect(Path(path),self.current)
         except (OSError,ValueError,sp.SubprocessError) as e:
             self.status.set_text(error_text(e));return
-        dialog=Gtk.MessageDialog(transient_for=self,modal=True,buttons=Gtk.ButtonsType.CANCEL,text=f"OPPC   {self.current} → {new}")
+        dialog=Gtk.MessageDialog(transient_for=self,modal=True,buttons=Gtk.ButtonsType.CANCEL,text=f"OPPC   {lan.release_name(self.current)} → {lan.release_name(new)}")
         dialog.format_secondary_text(t("Сверьте SHA-256 с опубликованным автором. Продолжайте только для доверенного файла.","Compare SHA-256 with the publisher's value. Only use trusted files.", "请与发布者提供的 SHA-256 校验值核对。仅在信任此文件时继续。")+"\n\n"+digest[:32]+"\n"+digest[32:])
         dialog.add_button(t("Продолжить","Continue", "继续"),Gtk.ResponseType.OK)
         ok=dialog.run()==Gtk.ResponseType.OK

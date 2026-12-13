@@ -121,7 +121,7 @@ kbd,2.7.1-2,armhf,kbd,2.7.1-2,https://snapshot.debian.org/package/kbd/2.7.1-2/
 keyboard-configuration,1.242~deb13u1,all,console-setup,1.242~deb13u1,https://snapshot.debian.org/package/console-setup/1.242~deb13u1/
 klibc-utils,2.0.14-1,armhf,klibc,2.0.14-1,https://snapshot.debian.org/package/klibc/2.0.14-1/
 kmod,34.2-2,armhf,kmod,34.2-2,https://snapshot.debian.org/package/kmod/34.2-2/
-lad-desktop,2.6-1,all,lad-desktop,2.6-1,https://github.com/dsad123447/OPPC-OS/tree/v2.6-preview/source
+lad-desktop,2.6-3,all,lad-desktop,2.6-3,https://github.com/dsad123447/OPPC-OS/tree/v0.2.7-alpha/source
 less,668-1,armhf,less,668-1,https://snapshot.debian.org/package/less/668-1/
 libabsl20240722,20240722.0-4,armhf,abseil,20240722.0-4,https://snapshot.debian.org/package/abseil/20240722.0-4/
 libacl1,2.3.2-2+b1,armhf,acl,2.3.2-2,https://snapshot.debian.org/package/acl/2.3.2-2/

@@ -18,5 +18,5 @@ def title(text):
     caption=Gtk.Label(xalign=0)
     caption.set_markup('<span size="large" weight="bold">'+GLib.markup_escape_text(text)+'</span>')
     row.pack_start(caption,True,True,0)
-    row.pack_end(Gtk.Label(label="OPPC   /   2.6"),False,False,0)
+    row.pack_end(Gtk.Label(label="OPPC   /   v0.2.7 Alpha"),False,False,0)
     return row

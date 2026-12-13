@@ -1,93 +1,672 @@
 #!/usr/bin/python3
-import gi,os,shutil,subprocess
+"""OPPC Files: one set of views, independent per-tab navigation, native GIO volumes."""
+import os,sys,subprocess,json,threading,datetime,gi
 from pathlib import Path
 gi.require_version("Gtk","3.0")
 gi.require_version("Gdk","3.0")
-from gi.repository import Gtk,Gio,GLib,Gdk
-import sys
+from gi.repository import Gtk,Gio,Gdk,GLib,Pango
 sys.path.insert(0,"/usr/lib/lad")
+from desktop_tools import STATE,save
 from oppc_i18n import t
-window=Gtk.Window(title=t("Главная · OPPC","Home · OPPC", "主页 · OPPC"))
-window.set_default_size(760,490)
-window.set_position(Gtk.WindowPosition.CENTER)
-window.connect("destroy",Gtk.main_quit)
-scroll=Gtk.ScrolledWindow()
-window.add(scroll)
-grid=Gtk.Grid(column_homogeneous=True,column_spacing=10,row_spacing=10,border_width=20)
-scroll.add(grid)
-row=0
-def section(title):
-    global row
-    label=Gtk.Label(xalign=0)
-    label.set_markup("<b>"+title+"</b>")
-    grid.attach(label,0,row,3,1)
-    row+=1
-def popup(button,event,path):
-    if event and event.button!=3:return False
-    menu=Gtk.Menu()
-    def action(label,fn):
-        item=Gtk.MenuItem.new_with_label(label)
-        item.connect("activate",lambda *_:fn())
-        menu.append(item)
-    action(t("Открыть","Open","打开"),lambda:subprocess.Popen(["thunar",path]))
-    if os.path.isabs(path):
-        parent=Path(path).parent
-        if str(parent)!=path:
-            action(t("Открыть родительскую папку","Open parent folder","打开上级文件夹"),
-                   lambda:subprocess.Popen(["thunar",str(parent)]))
-    action(t("Копировать путь","Copy path","复制路径"),
-           lambda:Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(path,-1))
-    menu.attach_to_widget(button,None)
-    menu.connect("selection-done",lambda *_:menu.destroy())
-    menu.show_all()
-    if event:menu.popup_at_pointer(event)
-    else:menu.popup_at_widget(button,Gdk.Gravity.SOUTH_WEST,Gdk.Gravity.NORTH_WEST,Gtk.get_current_event())
-    return True
+from visual import style
+from storage import History,scan,volumes,may_unmount,valid_name
+PC="@pc"
+DISKS="@disks"
+HOME=str(Path.home())
+TITLE=t("Проводник","Files","文件管理器")
+COMPUTER=t("Этот компьютер","This PC","此电脑")
+DRIVES=t("Диски","Drives","磁盘")
+OPEN=t("Открыть","Open","打开")
+NEW=t("Новая папка","New folder","新建文件夹")
+COPY=t("Копировать","Copy","复制")
+CUT=t("Вырезать","Cut","剪切")
+PASTE=t("Вставить","Paste","粘贴")
+RENAME=t("Переименовать","Rename","重命名")
+TRASH=t("В корзину","Move to Trash","移到回收站")
+PROPS=t("Свойства","Properties","属性")
+PIN=t("В избранное","Add to favorites","添加到收藏夹")
+UNPIN=t("Убрать из избранного","Remove from favorites","取消收藏")
+NEW_TAB=t("Новая вкладка","New tab","新建标签页")
+places=[("DESKTOP","user-desktop",t("Рабочий стол","Desktop","桌面")),
+        ("DOWNLOAD","folder-download",t("Загрузки","Downloads","下载")),
+        ("DOCUMENTS","folder-documents",t("Документы","Documents","文档")),
+        ("PICTURES","folder-pictures",t("Изображения","Pictures","图片")),
+        ("MUSIC","folder-music",t("Музыка","Music","音乐")),
+        ("VIDEOS","folder-videos",t("Видео","Videos","视频"))]
+def size(n):return GLib.format_size_full(int(n),GLib.FormatSizeFlags.IEC_UNITS) if n is not None else "—"
+def label(text,width=24):
+    v=Gtk.Label(label=text,xalign=0)
+    v.set_ellipsize(Pango.EllipsizeMode.END)
+    v.set_max_width_chars(width)
+    v.set_tooltip_text(text)
+    return v
+def image(icon,big=False):
+    return Gtk.Image.new_from_icon_name(icon,Gtk.IconSize.DND if big else Gtk.IconSize.BUTTON)
+def button(icon,tip,fn,caption=None):
+    b=Gtk.Button(relief=Gtk.ReliefStyle.NONE)
+    row=Gtk.Box(spacing=9)
+    b.add(row)
+    if icon:row.add(image(icon))
+    if caption:row.add(label(caption,18))
+    b.set_tooltip_text(tip)
+    b.connect("clicked",lambda *_:fn())
+    return b
+def scroll(child):
+    w=Gtk.ScrolledWindow()
+    w.set_policy(Gtk.PolicyType.AUTOMATIC,Gtk.PolicyType.AUTOMATIC)
+    w.add(child)
+    return w
+def vertical(space=6):return Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=space)
+def clear(container):
+    for c in container.get_children():c.destroy()
+def named(widget,name):
+    widget.set_name(name)
+    return widget
+def read_config():
+    try:
+        data=json.loads((STATE/"explorer.json").read_text(encoding="utf8"))
+        if not isinstance(data,dict):return {}
+        return data
+    except (OSError,ValueError):return {}
+def launch(*args):
+    try:subprocess.Popen(args)
+    except OSError as e:print(e,file=sys.stderr)
+def location(path):
+    return {PC:COMPUTER,DISKS:DRIVES,HOME:t("Домой","Home","主文件夹"),"/":t("Система","System","系统")}.get(path,os.path.basename(path) or path)
 
-def tile(label,icon,cmd,i):
-    box=Gtk.Box(spacing=10,border_width=8)
-    box.pack_start(Gtk.Image.new_from_icon_name(icon,Gtk.IconSize.DND),False,False,0)
-    name=Gtk.Label(label=label,xalign=0)
-    name.set_max_width_chars(19)
-    name.set_ellipsize(3)
-    box.pack_start(name,True,True,0)
-    button=Gtk.Button()
-    button.add(box)
-    button.set_tooltip_text(cmd[-1])
-    button.connect("button-press-event",popup,cmd[-1])
-    button.connect("popup-menu",lambda widget:popup(widget,None,cmd[-1]))
-    button.connect("clicked",lambda *_:subprocess.Popen(cmd))
-    grid.attach(button,i%3,row+i//3,1,1)
-section(t("Быстрый доступ","Quick access", "快速访问"))
-folder_names={
-    "DESKTOP":t("Рабочий стол","Desktop","桌面"),
-    "DOWNLOAD":t("Загрузки","Downloads","下载"),
-    "DOCUMENTS":t("Документы","Documents","文档"),
-    "PICTURES":t("Изображения","Pictures","图片"),
-    "MUSIC":t("Музыка","Music","音乐"),
-    "VIDEOS":t("Видео","Videos","视频"),
-}
-for i,(folder,icon) in enumerate([("DESKTOP","user-desktop"),("DOWNLOAD","folder-download"),("DOCUMENTS","folder-documents"),("PICTURES","folder-pictures"),("MUSIC","folder-music"),("VIDEOS","folder-videos")]):
-    path=GLib.get_user_special_dir(getattr(GLib.UserDirectory,"DIRECTORY_"+folder)) or str(Path.home())
-    tile(folder_names[folder],icon,["thunar",path],i)
-row+=2
-section(t("Этот компьютер","This PC", "此电脑"))
-mounts=[("OPPC","/")]+[(m.get_name(),m.get_root().get_path()) for m in Gio.VolumeMonitor.get().get_mounts() if m.get_root().is_native()]
-for title,path in mounts:
-    try: space=shutil.disk_usage(path)
-    except OSError: continue
-    tile(title,"drive-harddisk",["thunar",path],0)
-    bar=Gtk.ProgressBar(show_text=True)
-    bar.set_fraction(space.used/max(space.total,1))
-    bar.set_text(f"{space.free/2**30:.1f} / {space.total/2**30:.1f} GiB "+t("свободно","free", "可用"))
-    grid.attach(bar,1,row,2,1)
-    row+=1
-for i,(title,icon,path) in enumerate([(t("Устройства","Devices", "设备"),"computer","computer:///"),(t("Корзина","Trash", "回收站"),"user-trash","trash:///"),(t("Домой","Home", "主文件夹"),"user-home",str(Path.home()))]):
-    tile(title,icon,["thunar",path],i)
-row+=1
-section(t("Недавние файлы","Recent files", "最近使用的文件"))
-recent=sorted((f for f in Gtk.RecentManager.get_default().get_items() if f.is_local() and not f.get_private_hint()),key=lambda f:f.get_modified(),reverse=True)
-for i,f in enumerate(recent[:6]):
-    tile(f.get_display_name(),"text-x-generic",["thunar",f.get_uri()],i)
-window.show_all()
-Gtk.main()
+class Explorer(Gtk.Window):
+    def __init__(self,path=PC):
+        super().__init__(title=TITLE+" · OPPC")
+        style(self)
+        self.set_icon_name("oppc-home")
+        self.set_default_size(1000,640)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.connect("destroy",self.stop)
+        self.connect("key-press-event",self.keys)
+        self.connect("button-press-event",self.mouse)
+        self.dead=False
+        self.monitor=None
+        self.cancel=threading.Event()
+        self.refresh_timer=0
+        self.busy=False
+        self.clip=None
+        self.cards=[]
+        self.devices=Gio.VolumeMonitor.get()
+        self.signals=[self.devices.connect(event,self.hardware) for event in ("mount-added","mount-removed","volume-added","volume-removed")]
+        conf=read_config()
+        self.hidden=bool(conf.get("hidden"))
+        self.icons=bool(conf.get("icons"))
+        pins=conf.get("pins")
+        self.pins=[p for p in pins if isinstance(p,str) and os.path.isabs(p)] if isinstance(pins,list) else []
+        self.folders=[]
+        for key,icon,title in places:
+            p=GLib.get_user_special_dir(getattr(GLib.UserDirectory,"DIRECTORY_"+key))
+            if p and p!=HOME:self.folders.append((p,icon,title))
+        self.history=History(path)
+        self.tabs=[]
+        self.switching=False
+        self.skin()
+        root=vertical(0)
+        self.add(root)
+        bar=named(Gtk.Box(spacing=4,margin=7),"toolbar")
+        root.add(bar)
+        self.back=button("go-previous-symbolic",t("Назад","Back","后退")+" · Alt+←",lambda:self.walk(-1))
+        self.forward=button("go-next-symbolic",t("Вперёд","Forward","前进")+" · Alt+→",lambda:self.walk(1))
+        self.up=button("go-up-symbolic",t("Выше","Up","上一级")+" · Alt+↑",self.parent_dir)
+        for b in [self.back,self.forward,self.up,button("view-refresh-symbolic",t("Обновить","Refresh","刷新")+" · F5",self.reload)]:bar.add(b)
+        self.address=Gtk.Entry(width_chars=14)
+        self.address.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY,"folder-symbolic")
+        self.address.connect("activate",self.enter_path)
+        self.address.set_tooltip_text(t("Адрес","Location","地址")+" · Ctrl+L")
+        bar.pack_start(self.address,True,True,0)
+        self.search=Gtk.SearchEntry(width_chars=16)
+        self.search.set_placeholder_text(t("Фильтр","Filter","过滤")+" · Ctrl+F")
+        self.search.connect("search-changed",lambda *_:self.refilter())
+        bar.add(self.search)
+        bar.add(button("tab-new-symbolic",NEW_TAB+" · Ctrl+T",lambda:self.new_tab(PC)))
+        self.book=Gtk.Notebook(scrollable=True,show_border=False)
+        self.book.connect("switch-page",self.switch)
+        root.add(self.book)
+        split=Gtk.Box()
+        root.pack_start(split,True,True,0)
+        self.side=named(vertical(2),"places")
+        frame=scroll(self.side)
+        frame.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
+        frame.set_size_request(190,-1)
+        split.add(frame)
+        body=vertical(0)
+        split.pack_start(body,True,True,0)
+        self.content=Gtk.Stack(homogeneous=False)
+        body.pack_start(self.content,True,True,0)
+        self.dash=vertical(10)
+        self.dash.set_border_width(16)
+        self.content.add_named(scroll(self.dash),"dash")
+        browse=vertical(0)
+        self.content.add_named(browse,"browse")
+        tools=Gtk.Box(spacing=2,margin=5)
+        browse.add(tools)
+        for icon,tip,action in [
+            ("folder-new-symbolic",NEW,self.create),
+            ("edit-cut-symbolic",CUT,lambda:self.copy(True)),
+            ("edit-copy-symbolic",COPY,lambda:self.copy(False)),
+            ("edit-paste-symbolic",PASTE,self.paste),
+            ("edit-delete-symbolic",TRASH,self.trash),
+            ("starred-symbolic",PIN,lambda:self.pin(self.path)),
+            ("view-reveal-symbolic",t("Скрытые файлы","Hidden files","隐藏文件")+" · Ctrl+H",self.toggle_hidden),
+            ("view-grid-symbolic",t("Список или значки","List or icons","列表或图标"),self.toggle_view)]:
+            tools.add(button(icon,tip,action))
+        tools.pack_end(button("open-menu-symbolic",t("Ещё","More","更多"),lambda:self.menu(None)),False,False,0)
+        self.view_stack=Gtk.Stack(homogeneous=False)
+        browse.pack_start(self.view_stack,True,True,0)
+        self.build_views()
+        self.status=named(label("",90),"foot")
+        self.status.set_margin_start(12)
+        self.status.set_margin_end(12)
+        body.add(self.status)
+        self.show_all()
+        self.new_tab(path)
+        if path not in (PC,DISKS):self.fetch_disks()
+    @property
+    def path(self):return self.history.path
+    def skin(self):
+        dark="dark" in os.getenv("GTK_THEME","").lower()
+        css=Gtk.CssProvider()
+        css.load_from_data(("""
+        #oppc #places {padding:10px 6px; background:BASE;}
+        #oppc #places button, #oppc #toolbar button, #oppc button.flat {padding:5px 8px; background:transparent; border:1px solid transparent; border-radius:7px;}
+        #oppc #places button:hover, #oppc #toolbar button:hover, #oppc button.flat:hover {background:HOVER;}
+        #oppc #places #active {background:SEL; border-left:3px solid ACCENT;}
+        #oppc #places label {font-size:10pt;}
+        #oppc #section {font-weight:bold;font-size:11pt;color:ACCENT;margin:6px 2px;}
+        #oppc #tile, #oppc #drive {background:SURFACE;border:1px solid EDGE;border-radius:10px;padding:10px;}
+        #oppc #tile:hover {background:HOVER;border-color:ACCENT;}
+        #oppc #foot {padding:7px 0;color:MUTED;}
+        #oppc #minor {color:MUTED;font-size:9pt;}
+        #oppc progressbar trough, #oppc progressbar progress {min-height:6px;border-radius:8px;}
+        #oppc progressbar progress {background:ACCENT;}
+        #oppc #low progress {background:#ec8856;}
+        #oppc notebook header {padding:1px;border:none;}
+        #oppc notebook tab {padding:2px 6px;}
+        #oppc notebook tab:checked {background:SEL;box-shadow:inset 0 -2px ACCENT;}
+        #oppc iconview:selected {background:SEL;}
+        """.replace("BASE","#121e2c" if dark else "#eef2f6").replace("SURFACE","#19293b" if dark else "#ffffff")
+        .replace("EDGE","#2b4056" if dark else "#d4dce5").replace("SEL","#204555" if dark else "#cce9f6")
+        .replace("HOVER","#233b50" if dark else "#e0edf7").replace("ACCENT","#62dbcb" if dark else "#006b78")
+        .replace("MUTED","#a6bacd" if dark else "#45586d")).encode())
+        Gtk.StyleContext.add_provider_for_screen(self.get_screen(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION+1)
+    def stop(self,*_):
+        self.dead=True
+        self.cancel.set()
+        if self.monitor:self.monitor.cancel()
+        for sig in self.signals:self.devices.disconnect(sig)
+        Gtk.main_quit()
+    def info(self,text):
+        self.status.set_text(text)
+        self.status.set_tooltip_text(text)
+    def thread(self,job,done):
+        def finish(result,err):
+            if not self.dead:done(result,err)
+            return False
+        def work():
+            try:result=job()
+            except Exception as exc:GLib.idle_add(finish,None,str(exc))
+            else:GLib.idle_add(finish,result,None)
+        threading.Thread(target=work,daemon=True).start()
+    def remember(self):
+        try:save(STATE/"explorer.json",json.dumps(dict(pins=self.pins,hidden=self.hidden,icons=self.icons)))
+        except OSError as e:self.info(str(e))
+    def new_tab(self,path):
+        self.switching=True
+        h=History(path)
+        head=Gtk.Box(spacing=4)
+        title=label(location(path),16)
+        title.set_width_chars(15)
+        head.add(title)
+        head.add(button("window-close-symbolic",t("Закрыть вкладку","Close tab","关闭标签页"),lambda:self.close_tab(h)))
+        head.show_all()
+        h.title=title
+        self.tabs.append(h)
+        empty=Gtk.Box()
+        empty.show()
+        pos=self.book.append_page(empty,head)
+        self.book.set_current_page(pos)
+        self.switching=False
+        self.history=h
+        self.reload(True)
+    def close_tab(self,h):
+        if len(self.tabs)==1:return self.destroy()
+        index=self.tabs.index(h)
+        self.switching=True
+        self.book.remove_page(index)
+        self.tabs.remove(h)
+        self.switching=False
+        if self.history==h:
+            self.history=self.tabs[self.book.get_current_page()]
+            self.reload(True)
+    def switch(self,book,page,i):
+        if self.switching or self.dead or i>=len(self.tabs):return
+        self.history=self.tabs[i]
+        self.reload(True)
+    def go(self,path):
+        self.history.visit(path)
+        self.reload(True)
+        if self.path not in (PC,DISKS):(self.grid if self.icons else self.tree).grab_focus()
+    def walk(self,n):
+        self.history.step(n)
+        self.reload(True)
+    def parent_dir(self):
+        if self.path==PC:return
+        self.go(PC if self.path in (DISKS,"/") else os.path.dirname(self.path))
+    def enter_path(self,entry):
+        s=entry.get_text()
+        if s==location(self.path) and self.path in (PC,DISKS):return
+        base=HOME if self.path in (PC,DISKS) else self.path
+        self.go(os.path.abspath(os.path.join(base,os.path.expanduser(s))))
+    def build_views(self):
+        from gi.repository import GObject
+        self.model=Gtk.ListStore(str,str,str,str,str,GObject.TYPE_INT64,GObject.TYPE_INT64,bool)
+        self.filtered=self.model.filter_new()
+        self.query=""
+        self.filtered.set_visible_func(lambda m,i,*_:self.query in m[i][1].casefold())
+        self.tree=Gtk.TreeView(model=self.filtered)
+        self.tree.set_activate_on_single_click(True)
+        self.tree.get_selection().set_mode(Gtk.SelectionMode.MULTIPLE)
+        self.tree.connect("row-activated",lambda w,p,c:self.open(self.filtered[p][0]))
+        for name,idx,sort in [(t("Имя","Name","名称"),1,1),(t("Размер","Size","大小"),3,5),(t("Изменён","Modified","修改日期"),4,6)]:
+            col=Gtk.TreeViewColumn(name)
+            if idx==1:
+                pix=Gtk.CellRendererPixbuf()
+                col.pack_start(pix,False)
+                col.add_attribute(pix,"icon-name",2)
+                col.set_expand(True)
+            cell=Gtk.CellRendererText(ypad=6,xpad=7,ellipsize=Pango.EllipsizeMode.MIDDLE if idx==1 else Pango.EllipsizeMode.NONE)
+            col.pack_start(cell,True)
+            col.add_attribute(cell,"text",idx)
+            col.set_clickable(True)
+            col.connect("clicked",lambda c,i=sort:self.sort(i,c))
+            self.tree.append_column(col)
+        self.grid=Gtk.IconView.new_with_model(self.filtered)
+        self.grid.set_item_width(112)
+        self.grid.set_activate_on_single_click(True)
+        self.grid.set_selection_mode(Gtk.SelectionMode.MULTIPLE)
+        self.grid.connect("item-activated",lambda w,p:self.open(self.filtered[p][0]))
+        for cell,prop,idx in [(Gtk.CellRendererPixbuf(stock_size=Gtk.IconSize.DND),"icon-name",2),
+                              (Gtk.CellRendererText(width_chars=13,ellipsize=Pango.EllipsizeMode.MIDDLE,xalign=.5),"text",1)]:
+            self.grid.pack_start(cell,False)
+            self.grid.add_attribute(cell,prop,idx)
+        for w,key in [(self.tree,"list"),(self.grid,"grid")]:
+            self.view_stack.add_named(scroll(w),key)
+            w.connect("button-press-event",self.context)
+        self.view_stack.set_visible_child_name("grid" if self.icons else "list")
+    def sort(self,i,col):
+        old,order=self.model.get_sort_column_id()
+        order=Gtk.SortType.DESCENDING if old==i and order==Gtk.SortType.ASCENDING else Gtk.SortType.ASCENDING
+        for c in self.tree.get_columns():c.set_sort_indicator(c==col)
+        col.set_sort_order(order)
+        self.model.set_sort_column_id(i,order)
+    def selection(self):
+        return self.grid if self.icons else self.tree.get_selection()
+    def selected(self):
+        paths=self.grid.get_selected_items() if self.icons else self.tree.get_selection().get_selected_rows()[1]
+        return [self.filtered[p][0] for p in paths]
+    def toggle_view(self):
+        self.icons=not self.icons
+        self.view_stack.set_visible_child_name("grid" if self.icons else "list")
+        self.selection().unselect_all()
+        (self.grid if self.icons else self.tree).grab_focus()
+        self.remember()
+    def toggle_hidden(self):
+        self.hidden=not self.hidden
+        self.remember()
+        self.reload()
+    def refilter(self):
+        self.query=self.search.get_text().casefold()
+        self.filtered.refilter()
+        if self.path not in (PC,DISKS):self.count()
+    def count(self):
+        self.info(t("Объектов","Items","项目数")+"  "+str(len(self.filtered))+" / "+str(len(self.model)))
+    def changed(self,*_):
+        if self.dead:return
+        if self.refresh_timer:GLib.source_remove(self.refresh_timer)
+        self.refresh_timer=GLib.timeout_add(400,self.reload)
+    def reload(self,reset=False):
+        self.cancel.set()
+        if self.monitor:self.monitor.cancel()
+        self.monitor=None
+        if self.refresh_timer:GLib.source_remove(self.refresh_timer)
+        self.refresh_timer=0
+        path=self.path
+        dash=path in (PC,DISKS)
+        self.history.title.set_text(location(path))
+        self.history.title.set_tooltip_text(path if not dash else location(path))
+        self.back.set_sensitive(self.history.index>0)
+        self.forward.set_sensitive(self.history.index<len(self.history.items)-1)
+        self.up.set_sensitive(path!=PC)
+        self.address.set_text(location(path) if dash else path)
+        self.search.set_visible(not dash)
+        if reset:self.search.set_text("")
+        self.model.clear()
+        self.content.set_visible_child_name("dash" if dash else "browse")
+        self.sidebar()
+        self.info("")
+        if dash:
+            self.dashboard()
+            self.fetch_disks()
+            return
+        self.info(t("Чтение…","Reading…","正在读取…"))
+        token=self.cancel=threading.Event()
+        hidden=self.hidden
+        try:
+            self.monitor=Gio.File.new_for_path(path).monitor_directory(Gio.FileMonitorFlags.NONE,None)
+            self.monitor.connect("changed",self.changed)
+        except GLib.Error:pass
+        def loaded(rows,err):
+            if token.is_set():return
+            if err:return self.info(err)
+            it=iter(rows)
+            def add():
+                if token.is_set():return False
+                for _ in range(100):
+                    row=next(it,None)
+                    if not row:
+                        self.count()
+                        return False
+                    p,folder,n,stamp=row
+                    name=os.path.basename(p)
+                    ext=name.rsplit(".",1)[-1].lower()
+                    icon="folder" if folder else ("oppc-link" if ext=="oppc" else "package-x-generic" if ext in ("deb","zip","xz","gz","rar","7z","tar") else "image-x-generic" if ext in ("png","jpg","jpeg","gif","webp","svg") else "video-x-generic" if ext in ("mp4","mkv","avi","webm") else "audio-x-generic" if ext in ("mp3","flac","ogg","wav") else "text-x-generic")
+                    if ext=="oppc" and not folder:
+                        mime=Gio.content_type_guess(name,None)[0]
+                        icon=Gio.content_type_get_icon(mime).get_names()[0]
+                    try:date=datetime.datetime.fromtimestamp(stamp).strftime("%Y-%m-%d  %H:%M")
+                    except (ValueError,OverflowError,OSError):date="—"
+                    self.model.append((p,name,icon,"" if folder else size(n),date,-1 if folder else n,stamp,folder))
+                return True
+            GLib.idle_add(add)
+        self.thread(lambda:scan(path,hidden,token),loaded)
+    def pin(self,path):
+        if path in self.pins:self.pins.remove(path)
+        else:self.pins.append(path)
+        self.remember()
+        self.sidebar()
+    def sidebar(self):
+        clear(self.side)
+        def item(path,icon,title=None):
+            b=button(icon,path if path not in (PC,DISKS) else location(path),lambda:self.go(path),title or location(path))
+            if path==self.path:b.set_name("active")
+            self.side.add(b)
+            if path in self.pins:
+                def unpin(w,e):
+                    if e.button!=3:return False
+                    self.popup([(UNPIN,lambda:self.pin(path))],e)
+                    return True
+                b.connect("button-press-event",unpin)
+        item(PC,"computer")
+        item(HOME,"user-home")
+        for p,i,n in self.folders:item(p,i,n)
+        if self.pins:
+            self.side.add(named(label(t("Избранное","Favorites","收藏夹")),"section"))
+            for p in self.pins:item(p,"starred")
+        self.side.add(Gtk.Separator())
+        item(DISKS,"drive-harddisk")
+        for d in self.cards:
+            p=d["mountpoint"]
+            if p:item(p,"drive-removable-media" if d["hot"] else "drive-harddisk",self.disk_name(d))
+        trash=t("Корзина","Trash","回收站")
+        self.side.add(button("user-trash",trash,lambda:launch("thunar","trash:///"),trash))
+        self.side.show_all()
+    def disk_name(self,d):
+        if d["mountpoint"]=="/":return "OPPC OS"
+        return d.get("label") or d["name"]
+    def hardware(self,*_):
+        GLib.timeout_add(500,self.fetch_disks)
+    def fetch_disks(self):
+        if self.dead:return False
+        if self.busy:
+            self.again=True
+            return False
+        self.busy=True
+        self.again=False
+        def done(cards,err):
+            self.busy=False
+            if err:self.info(err)
+            else:
+                self.cards=cards
+                self.sidebar()
+                if self.path in (PC,DISKS):self.dashboard()
+            if self.again:self.fetch_disks()
+        self.thread(volumes,done)
+        return False
+    def dashboard(self):
+        clear(self.dash)
+        def heading(s):self.dash.add(named(label(s,56),"section"))
+        if self.path==PC and self.folders:
+            heading(t("Быстрый доступ","Quick access","快速访问"))
+            grid=Gtk.Grid(column_spacing=9,row_spacing=9,column_homogeneous=True)
+            for i,(p,icon,title) in enumerate(self.folders):
+                b=button(icon,p,lambda folder=p:self.go(folder),title)
+                named(b,"tile")
+                grid.attach(b,i%3,i//3,1,1)
+            self.dash.add(grid)
+        heading(t("Устройства и диски","Devices and drives","设备和驱动器"))
+        for d in self.cards:
+            p=d["mountpoint"]
+            row=named(Gtk.Box(spacing=12),"drive")
+            self.dash.add(row)
+            row.add(image("drive-removable-media" if d["hot"] else "drive-harddisk",True))
+            desc=vertical(4)
+            row.pack_start(desc,True,True,0)
+            title=self.disk_name(d)
+            if d.get("ro"):title+="  ·  "+t("Только чтение","Read only","只读")
+            desc.add(label(title+"   ·   "+(d.get("fstype") or "").upper()+"   "+(p or d.get("path","")),50))
+            n=d.get("fssize")
+            free=d.get("fsavail")
+            if n and free is not None:
+                bar=Gtk.ProgressBar(fraction=max(0,min(1,1-free/n)))
+                if free/n<.1:bar.set_name("low")
+                desc.add(bar)
+                desc.add(named(label(t("Свободно","Free","可用")+"  "+size(free)+"  /  "+size(n),50),"minor"))
+            else:desc.add(named(label(size(d.get("size"))),"minor"))
+            if self.path==DISKS:
+                desc.add(named(label("   ·   ".join(str(x) for x in [d.get(k) for k in ("model","path","bus","uuid")] if x),64),"minor"))
+            if p:
+                row.add(button("folder-open-symbolic",p,lambda path=p:self.go(path),OPEN))
+                if may_unmount(p):
+                    row.add(button("media-eject-symbolic",t("Отключить","Unmount","卸载"),lambda disk=d:self.mount(disk,True)))
+            elif d.get("path") and not d.get("fstype","").startswith("crypto"):
+                caption=t("Подключить","Mount","挂载")
+                row.add(button("list-add-symbolic",caption,lambda disk=d:self.mount(disk,False),caption))
+        if self.path==PC:
+            more=t("Сведения о дисках","Drive details","磁盘详细信息")
+            self.dash.add(button("go-next-symbolic",more,lambda:self.go(DISKS),more))
+            recent=[]
+            for f in sorted(Gtk.RecentManager.get_default().get_items(),key=lambda r:r.get_modified(),reverse=True)[:40]:
+                if f.is_local() and not f.get_private_hint():
+                    p=Gio.File.new_for_uri(f.get_uri()).get_path()
+                    if p and os.path.isfile(p):recent.append(p)
+                if len(recent)>=5:break
+            if recent:
+                heading(t("Недавние","Recent","最近使用"))
+                for p in recent:self.dash.add(button("text-x-generic",p,lambda path=p:self.open(path),os.path.basename(p)))
+        self.dash.show_all()
+    def mount(self,d,remove):
+        path=d.get("path")
+        p=d["mountpoint"]
+        if not path or (remove and not may_unmount(p)):return
+        op=Gtk.MountOperation.new(self)
+        def finish(obj,res,*_):
+            try:
+                if remove:obj.unmount_with_operation_finish(res)
+                else:obj.mount_finish(res)
+                self.info(t("Готово","Done","完成"))
+            except GLib.Error as e:self.info(e.message)
+            self.fetch_disks()
+        for v in self.devices.get_volumes():
+            if v.get_identifier("unix-device")!=path:continue
+            m=v.get_mount()
+            if remove and m and m.can_unmount() and m.get_root().get_path()==p:
+                return m.unmount_with_operation(Gio.MountUnmountFlags.NONE,op,None,finish,None)
+            if not remove and not m and v.can_mount():return v.mount(Gio.MountMountFlags.NONE,op,None,finish,None)
+        self.info(t("Том недоступен. Обновите список или откройте Thunar.","Volume unavailable. Refresh or open Thunar.","卷不可用。请刷新或打开 Thunar。"))
+    def open(self,p):
+        if os.path.isdir(p):return self.go(p)
+        if p.endswith(".oppc"):return launch("oppc-link",p)
+        if p.endswith(".deb"):return launch("oppc-deb",p)
+        uri=Gio.File.new_for_path(p).get_uri()
+        try:
+            if p.endswith(".desktop"):return launch("mousepad",p)
+            Gio.AppInfo.launch_default_for_uri(uri,None)
+            Gtk.RecentManager.get_default().add_item(uri)
+        except GLib.Error as e:self.info(e.message)
+    def context(self,w,e):
+        if e.button!=3:return False
+        hit=w.get_path_at_pos(int(e.x),int(e.y))
+        path=hit if self.icons or not hit else hit[0]
+        sel=self.selection()
+        if path is None:sel.unselect_all()
+        elif not sel.path_is_selected(path):
+            sel.unselect_all()
+            sel.select_path(path)
+        w.grab_focus()
+        self.menu(e)
+        return True
+    def popup(self,items,event):
+        menu=Gtk.Menu()
+        for name,fn in items:
+            if not name:menu.append(Gtk.SeparatorMenuItem());continue
+            item=Gtk.MenuItem.new_with_label(name)
+            item.connect("activate",lambda w,action=fn:action())
+            menu.append(item)
+        self.active_menu=menu
+        menu.show_all()
+        menu.popup_at_pointer(event or Gtk.get_current_event())
+    def menu(self,event):
+        items=[]
+        paths=self.selected()
+        if len(paths)==1:
+            p=paths[0]
+            items.append((OPEN,lambda:self.open(p)))
+            if os.path.isdir(p):
+                items.extend([(NEW_TAB,lambda:self.new_tab(p)),(UNPIN if p in self.pins else PIN,lambda:self.pin(p))])
+            elif p.endswith(".oppc"):
+                items.append((t("На панель задач","Pin to taskbar","固定到任务栏"),lambda:launch("oppc-link","--pin",p)))
+            else:
+                items.append((t("Открыть с помощью…","Open with…","打开方式…"),lambda:self.dbus("DisplayApplicationChooserDialog","sbb",[Path(p).as_uri(),True,False])))
+            items.extend([(RENAME,self.rename),(t("Копировать путь","Copy path","复制路径"),lambda:self.copy_path(p)),(None,None)])
+        if paths:items.extend([(COPY,lambda:self.copy(False)),(CUT,lambda:self.copy(True)),(TRASH,self.trash)])
+        if self.clip:items.append((PASTE,self.paste))
+        if not paths:items.extend([(NEW,self.create),(UNPIN if self.path in self.pins else PIN,lambda:self.pin(self.path)),(t("Обновить","Refresh","刷新"),self.reload)])
+        target=paths[0] if len(paths)==1 else self.path
+        items.extend([(None,None),(t("Открыть в Thunar","Open in Thunar","在 Thunar 中打开"),lambda:launch("thunar",self.path)),(PROPS,lambda:self.dbus("DisplayFileProperties","s",[Path(target).as_uri()]))])
+        self.popup(items,event)
+    def dbus(self,method,signature,args,done=None):
+        params=GLib.Variant("("+signature+"ss)",tuple(args+[self.get_display().get_name(),""]))
+        def call():
+            bus=Gio.bus_get_sync(Gio.BusType.SESSION,None)
+            bus.call_sync("org.xfce.Thunar","/org/xfce/FileManager","org.xfce.FileManager",method,params,None,Gio.DBusCallFlags.NONE,30000,None)
+        def finish(_,err):
+            if err:self.info(err)
+            elif done:done()
+        self.thread(call,finish)
+    def copy_path(self,p):
+        self.clip=None
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(p,-1)
+        self.info(p)
+    def copy(self,cut):
+        paths=self.selected()
+        if paths:
+            self.clip=(paths,cut)
+            self.info((CUT if cut else COPY)+"  ·  "+str(len(paths))+"   →   Ctrl+V")
+    def paste(self):
+        clip=self.clip
+        if not clip:return
+        paths,cut=clip
+        target=self.path
+        for p in paths:
+            if os.path.isdir(p) and os.path.commonpath([os.path.realpath(p),os.path.realpath(target)])==os.path.realpath(p):
+                return self.info(t("Нельзя вставить папку в себя","Cannot paste a folder inside itself","不能将文件夹粘贴到自身"))
+        def finish():
+            if cut and self.clip is clip:self.clip=None
+        self.dbus("MoveInto" if cut else "CopyInto","sass",[target,paths,target],finish)
+    def rename(self):
+        selected=self.selected()
+        if len(selected)==1:self.create(selected[0])
+    def create(self,old=None):
+        dlg=Gtk.Dialog(title=RENAME if old else NEW,transient_for=self,modal=True)
+        dlg.add_button(t("Отмена","Cancel","取消"),Gtk.ResponseType.CANCEL)
+        ok=dlg.add_button(RENAME if old else NEW,Gtk.ResponseType.OK)
+        dlg.set_default_response(Gtk.ResponseType.OK)
+        entry=Gtk.Entry(width_chars=32,margin=14,activates_default=True)
+        entry.connect("changed",lambda w:ok.set_sensitive(valid_name(w.get_text())))
+        entry.set_text(os.path.basename(old) if old else NEW)
+        entry.select_region(0,-1)
+        dlg.get_content_area().add(entry)
+        dlg.show_all()
+        response=dlg.run()
+        name=entry.get_text()
+        dlg.destroy()
+        if response!=Gtk.ResponseType.OK or not valid_name(name):return
+        try:
+            if old:Gio.File.new_for_path(old).set_display_name(name,None)
+            else:os.mkdir(os.path.join(self.path,name))
+            self.reload()
+        except (OSError,GLib.Error) as e:self.info(str(e))
+    def trash(self):
+        paths=self.selected()
+        if not paths:return
+        dlg=Gtk.MessageDialog(transient_for=self,modal=True,message_type=Gtk.MessageType.QUESTION,buttons=Gtk.ButtonsType.OK_CANCEL,text=TRASH+" · "+str(len(paths))+"?")
+        dlg.format_secondary_text("\n".join(os.path.basename(p) for p in paths[:6]))
+        response=dlg.run()
+        dlg.destroy()
+        if response==Gtk.ResponseType.OK:
+            def work():
+                for p in paths:Gio.File.new_for_path(p).trash(None)
+            self.thread(work,lambda _,err:self.info(err) if err else self.reload())
+    def mouse(self,w,e):
+        if e.button in (8,9):
+            self.walk(-1 if e.button==8 else 1)
+            return True
+        return False
+    def keys(self,w,e):
+        key=Gdk.keyval_name(e.keyval).lower()
+        ctrl=e.state&Gdk.ModifierType.CONTROL_MASK
+        shift=e.state&Gdk.ModifierType.SHIFT_MASK
+        browse=self.path not in (PC,DISKS)
+        focus=self.get_focus()
+        if ctrl and key in ("l","f"):
+            target=self.search if key=="f" and browse else self.address
+            target.grab_focus()
+            target.select_region(0,-1)
+            return True
+        if ctrl and key=="t":self.new_tab(PC)
+        elif ctrl and key=="w":self.close_tab(self.history)
+        elif key=="f5":self.reload()
+        elif e.state&Gdk.ModifierType.MOD1_MASK and key in ("right","left","up"):
+            if key=="up":self.parent_dir()
+            else:self.walk(1 if key=="right" else -1)
+        elif isinstance(focus,Gtk.Entry):
+            if key!="escape":return False
+            self.search.set_text("")
+            self.reload()
+            (self.grid if self.icons else self.tree).grab_focus()
+        elif not browse:return False
+        elif ctrl:
+            action={"h":self.toggle_hidden,"a":self.selection().select_all,"c":lambda:self.copy(False),"x":lambda:self.copy(True),"v":self.paste}.get(key)
+            if key=="n" and shift:action=self.create
+            if not action:return False
+            action()
+        elif key=="f2":self.rename()
+        elif key=="delete":self.trash()
+        elif key=="backspace":self.parent_dir()
+        else:return False
+        return True
+
+if __name__=="__main__":
+    path=PC
+    if len(sys.argv)>1:
+        value=sys.argv[1]
+        if value=="--drives":path=DISKS
+        elif value=="--home":path=HOME
+        else:path=Gio.File.new_for_commandline_arg(value).get_path() or PC
+    Explorer(path)
+    Gtk.main()

@@ -1,5 +1,6 @@
 Package: lad-desktop
-Version: 2.6-1
+Version: 2.6-3
+X-OPPC-Release: v0.2.7 Alpha
 Architecture: all
 Maintainer: OPPC Desktop <maintainer@localhost>
 Section: x11

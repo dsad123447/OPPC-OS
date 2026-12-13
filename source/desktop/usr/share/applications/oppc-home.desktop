@@ -4,5 +4,6 @@ Name=This PC
 Name[ru]=Этот компьютер
 Name[zh_CN]=此电脑
 Icon=oppc-home
-Exec=oppc-home
+Exec=oppc-home %f
+MimeType=inode/directory;
 Categories=System;
