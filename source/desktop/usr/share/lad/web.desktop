@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Firefox
+Name[ru]=Браузер
+Name[zh_CN]=浏览器
+Icon=firefox-esr
+Exec=firefox-esr

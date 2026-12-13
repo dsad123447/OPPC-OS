@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Start
+Name[ru]=Пуск
+Name[zh_CN]=开始
+Icon=/usr/share/lad/oppc.svg
+Exec=lad-start
+Terminal=false

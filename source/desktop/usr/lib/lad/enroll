@@ -1,0 +1,93 @@
+#!/usr/bin/python3 -I
+"""First owner only. No shell, passwords in arguments, or access from other UIDs."""
+from pathlib import Path
+import grp,json,os,pwd,re,socket,struct,subprocess as sp
+state=Path("/var/lib/lad")
+ready=state/"owner-ready"
+pending=state/"enrolling"
+auto=Path("/etc/lightdm/lightdm.conf.d/90-lad-local.conf")
+sock=Path("/run/oppc-first-login.sock")
+
+def account(name):
+    try:return pwd.getpwnam(name)
+    except KeyError:return None
+
+def eligible():
+    return (not ready.exists() and (state/"oppc-init-created").exists()
+            and (state/"guest-enabled").exists() and not (state/"owner-pending").exists()
+            and auto.exists() and "autologin-user=oppc-init" in auto.read_text().splitlines())
+
+def create(data):
+    name,secret,language,theme=[data[k] for k in ("login","password","language","theme")]
+    if not eligible():return "closed"
+    if not re.fullmatch("[A-Za-z][A-Za-z0-9_-]{0,30}",name) or name in ("lad","oppc-init"):return "login"
+    mode=data.get("mode","password")
+    if mode not in ("password","quick","limited"):return "invalid"
+    if mode=="limited" and secret:return "invalid"
+    if (mode!="limited" and not 8<=len(secret)<=128) or any(c in secret for c in "\x00\r\n:"):return "password"
+    if language not in ("ru","en","zh") or theme not in ("dark","light"):return "invalid"
+    entry=account(name)
+    if pending.exists():
+        saved=json.loads(pending.read_text())
+        if saved not in ([name,entry.pw_uid if entry else None,mode],[name,entry.pw_uid if entry else None] if mode=="password" else None):return "pending"
+    elif entry or Path("/home",name).exists() or Path("/home",name).is_symlink():return "taken"
+    if any(1000<=p.pw_uid<60000 and p.pw_name not in ("lad",name) for p in pwd.getpwall()):return "closed"
+    if not entry:
+        if any(group.gr_name==name for group in grp.getgrall()):return "taken"
+        groups=",".join(g.gr_name for g in grp.getgrall() if g.gr_name in ("audio","video","render","netdev","plugdev","sudo"))
+        if "sudo" not in groups.split(","):return "invalid"
+        if mode=="limited":groups=",".join(x for x in groups.split(",") if x!="sudo")
+        sp.run(["/usr/sbin/useradd","-m","-s","/bin/bash","-G",groups,name],check=True)
+        entry=account(name)
+        pending.write_text(json.dumps([name,entry.pw_uid,mode]))
+    if entry.pw_uid<1000 or entry.pw_dir!="/home/"+name:return "invalid"
+    # No root writes through a user-controlled home path.
+    config=Path(entry.pw_dir)/".config/lad"
+    sp.run(["/usr/sbin/runuser","-u",name,"--","/usr/bin/python3","-I","-c",
+        "import pathlib,sys; p=pathlib.Path(sys.argv[1]); p.mkdir(parents=True,exist_ok=True); "
+        "(p/'language').write_text(sys.argv[2]); (p/'theme').write_text(sys.argv[3]); (p/'welcome-21').touch()",
+        str(config),language,theme],check=True)
+    if mode!="limited":
+        sp.run(["/usr/sbin/chpasswd"],input=(name+":"+secret+"\n").encode(),check=True)
+        # Verify the stored hash before disabling setup, including UTF-8 passwords.
+        import ctypes,hmac
+        stored=next(x.split(":")[1] for x in Path("/etc/shadow").read_bytes().decode().splitlines() if x.startswith(name+":")).encode()
+        crypt=ctypes.CDLL("libcrypt.so.1").crypt
+        crypt.argtypes=[ctypes.c_char_p,ctypes.c_char_p]
+        crypt.restype=ctypes.c_char_p
+        if not stored or not hmac.compare_digest(stored,crypt(secret.encode(),stored) or b""):return "password"
+    sp.run(["/usr/lib/lad/set-language",language],check=True)
+    config_path=auto.with_name("85-oppc-profile.conf")
+    config_path.write_text("[Seat:*]\n"+("autologin-user="+name+"\nautologin-user-timeout=86400\nautologin-session=lad\n" if mode!="password" else ""))
+    config_path.chmod(0o644)
+    prefs=Path("/etc/oppc-profile")
+    prefs.write_text(name+"\n"+language+"\n"+mode+"\n")
+    prefs.chmod(0o644)
+    # Once ready exists no password can be changed through this endpoint.
+    auto.unlink(missing_ok=True)
+    ready.touch(exist_ok=False)
+    pending.unlink(missing_ok=True)
+    return "ok"
+
+def serve():
+    if not eligible():return
+    uid=pwd.getpwnam("oppc-init").pw_uid
+    sock.unlink(missing_ok=True)
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind(str(sock))
+        os.chmod(sock,0o600)
+        os.chown(sock,uid,-1)
+        server.listen(1)
+        while eligible():
+            with server.accept()[0] as peer:
+                if struct.unpack("3i",peer.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[1]!=uid:continue
+                peer.settimeout(8)
+                try:
+                    line=peer.makefile("rb").readline(4096)
+                    response=create(json.loads(line))
+                except (ValueError,TypeError,KeyError,OSError,sp.SubprocessError):response="error"
+                try:peer.sendall(response.encode())
+                except OSError:pass
+    sock.unlink(missing_ok=True)
+
+if __name__=="__main__":serve()

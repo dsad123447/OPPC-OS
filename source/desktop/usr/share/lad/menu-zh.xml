@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
+ <menu id="root-menu" label="OPPC OS">
+  <item label="开始"><action name="Execute"><command>lad-start</command></action></item>
+  <item label="此电脑"><action name="Execute"><command>oppc-home</command></action></item>
+  <item label="文件"><action name="Execute"><command>thunar</command></action></item>
+  <item label="终端"><action name="Execute"><command>xterm</command></action></item>
+  <separator/>
+  <item label="运行…"><action name="Execute"><command>oppc-run</command></action></item>
+  <item label="任务管理器"><action name="Execute"><command>oppc-tasks</command></action></item>
+  <item label="更新中心"><action name="Execute"><command>oppc-updates</command></action></item>
+  <item label="更改壁纸"><action name="Execute"><command>oppc-backgrounds</command></action></item>
+  <item label="设置"><action name="Execute"><command>lad-settings</command></action></item>
+  <separator/>
+  <item label="显示桌面"><action name="Execute"><command>lad-action desktop</command></action></item>
+  <item label="锁定"><action name="Execute"><command>oppc-lock</command></action></item>
+  <item label="注销"><action name="Execute"><command>lad-action logout</command></action></item>
+ </menu>
+</openbox_menu>

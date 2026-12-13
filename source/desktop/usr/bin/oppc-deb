@@ -1,0 +1,37 @@
+#!/bin/bash
+. /usr/lib/lad/i18n.sh
+set -eu
+file=${1:-}
+if [[ -z "$file" ]]; then file=$(zenity --file-selection --file-filter='*.deb') || exit 0; fi
+file=$(realpath -- "$file")
+if [[ ! -f "$file" || "$file" != *.deb ]] || ! dpkg-deb -f "$file" Package >/dev/null; then
+ zenity --error --text="$(tr_ui 'Ошибка чтения пакета Debian' 'Invalid Debian package' 'Debian 软件包无效')"; exit 1
+fi
+field(){ dpkg-deb -f "$file" "$1"; }
+arch=$(dpkg --print-architecture)
+target=$(field Architecture)
+name=$(field Package)
+if [[ "$target" != all && "$target" != "$arch" || "$arch" == armhf && "$name" == steam* ]]; then
+ zenity --error --no-markup --title='OPPC · DEB' --text="$(tr_ui Несовместимо Incompatible 不兼容)
+$name · $target
+OPPC · $arch"; exit 1
+fi
+size=$(field Installed-Size)
+if [[ "$size" =~ ^[0-9]+$ ]] && ((size > $(df -Pk / | awk 'END{print $4}'))); then
+ zenity --error --text="$(tr_ui 'Недостаточно места' 'Not enough space' '可用空间不足')"; exit 1
+fi
+zenity --question --no-markup --title='OPPC · DEB' --width=430 --text="$name    $(field Version)
+$target    $size KiB
+
+$(field Description | head -c 300)
+
+$(tr_ui 'Устанавливайте только пакеты из доверенных источников. APT проверит зависимости.' 'Install only trusted packages. APT will check dependencies.' '请只安装来自可信来源的软件包。APT 将检查依赖关系。')" --ok-label="$(tr_ui 'Далее' Continue '继续')" || exit 0
+scan=$(zenity --list --title='OPPC · ClamAV' --column=ID --column="$(tr_ui 'Действие' Action '操作')" --hide-column=1 --print-column=1 scan "$(tr_ui 'Проверить и установить' 'Scan and install' '扫描后安装')" skip "$(tr_ui 'Установить без проверки' 'Install without scanning' '跳过扫描并安装')") || exit 0
+if [[ "$scan" = scan ]]; then
+ set -o pipefail
+ if ! nice -n 15 clamscan --alert-exceeds-max -- "$file" |& zenity --progress --pulsate --auto-close --title=ClamAV; then
+    zenity --error --text="$(tr_ui 'Проверка не пройдена' 'Scan failed' '扫描未通过')"; exit 1
+ fi
+elif [[ "$scan" != skip ]]; then exit 0
+fi
+exec oppc-admin install "$file"

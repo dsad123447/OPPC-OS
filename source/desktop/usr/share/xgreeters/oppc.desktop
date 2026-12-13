@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=OPPC
+Comment=Local sign-in
+Comment[ru]=Локальный вход
+Comment[zh_CN]=本地登录
+Exec=/usr/bin/oppc-greeter
+Type=Application

@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+if [ "$1" = upgrade ] && [ -f /usr/share/lad/updates/release.pem ] && [ -f /usr/share/lad/updates/tls.sha256 ] && [ ! -e /etc/oppc/updates ]; then
+    install -d /etc/oppc/updates
+    install -m644 /usr/share/lad/updates/release.pem /usr/share/lad/updates/tls.sha256 /etc/oppc/updates/
+fi

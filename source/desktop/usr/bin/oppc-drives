@@ -1,0 +1,57 @@
+#!/usr/bin/python3
+import gi,json,sys,subprocess
+gi.require_version("Gtk","3.0")
+from gi.repository import Gtk,GLib
+sys.path.insert(0,"/usr/lib/lad")
+from oppc_i18n import t
+from visual import style
+
+def partitions(rows):
+    for disk in rows:
+        if disk["type"] not in ("loop","rom") and disk.get("fstype") and disk["fstype"]!="swap":
+            yield disk
+        yield from partitions(disk.get("children",[]))
+
+class Drives(Gtk.Window):
+    def __init__(self):
+        super().__init__(title=t("Диски и файловые системы","Drives and file systems","磁盘和文件系统"))
+        self.set_default_size(580,380)
+        style(self)
+        self.set_border_width(18)
+        self.connect("destroy",lambda *_:Gtk.main_quit())
+        box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=14)
+        self.add(box)
+        box.add(Gtk.Label(label=t("Выберите раздел в файловом менеджере, чтобы подключить его.","Select a volume in the file manager to mount it.","在文件管理器中选择分区即可挂载。"),wrap=True,xalign=0))
+        scroll=Gtk.ScrolledWindow()
+        self.rows=Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        scroll.add(self.rows)
+        box.pack_start(scroll,True,True,0)
+        footer=Gtk.Box(spacing=10)
+        box.add(footer)
+        refresh=Gtk.Button(label=t("Обновить","Refresh","刷新"))
+        refresh.connect("clicked",self.reload)
+        footer.add(refresh)
+        files=Gtk.Button(label=t("Открыть в файловом менеджере","Open file manager","打开文件管理器"))
+        files.connect("clicked",lambda *_:subprocess.Popen(["thunar","computer:///"]))
+        footer.add(files)
+        self.reload()
+    def reload(self,*_):
+        for row in self.rows.get_children():self.rows.remove(row)
+        try:
+            data=subprocess.check_output(["lsblk","-J","-o","NAME,TYPE,FSTYPE,LABEL,SIZE,MOUNTPOINT"],text=True,timeout=4)
+            for d in partitions(json.loads(data)["blockdevices"]):
+                name=d.get("label") or d["name"]
+                mount=d.get("mountpoint")
+                row=Gtk.Box(spacing=12,margin=10)
+                row.pack_start(Gtk.Label(label=name+"   ·   "+d["fstype"]+"   ·   "+d["size"]+"\n"+(mount or t("Не подключён","Not mounted","未挂载")),xalign=0,wrap=True,max_width_chars=42),True,True,0)
+                if mount and mount.startswith("/"):
+                    op=Gtk.Button(label=t("Открыть","Open","打开"))
+                    op.connect("clicked",lambda _,path=mount:subprocess.Popen(["thunar",path]))
+                    row.add(op)
+                self.rows.add(row)
+        except (ValueError,OSError,subprocess.SubprocessError) as e:
+            self.rows.add(Gtk.Label(label=str(e),wrap=True))
+        self.show_all()
+if __name__=="__main__":
+    window=Drives()
+    Gtk.main()

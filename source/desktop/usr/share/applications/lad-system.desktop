@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=OPPC Task Manager
+Name[ru]=Диспетчер задач OPPC
+Name[zh_CN]=OPPC 任务管理器
+Exec=oppc-tasks
+Icon=oppc-system
+Terminal=false
+Categories=System;Monitor;

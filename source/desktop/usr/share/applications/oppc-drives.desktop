@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Drives and file systems
+Name[ru]=Диски и файловые системы
+Name[zh_CN]=磁盘和文件系统
+Icon=oppc-drives
+Exec=oppc-drives
+Categories=System;FileTools;

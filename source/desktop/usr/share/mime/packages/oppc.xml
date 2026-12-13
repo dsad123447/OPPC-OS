@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+<mime-type type="application/x-oppc-link">
+<comment>OPPC shortcut</comment><comment xml:lang="ru">Ярлык OPPC</comment>
+<comment xml:lang="zh_CN">OPPC 快捷方式</comment>
+<icon name="oppc-link"/><glob pattern="*.oppc" weight="90"/>
+</mime-type>
+<mime-type type="application/x-oppc-link-home"><sub-class-of type="application/x-oppc-link"/><icon name="oppc-home"/>
+<comment>This PC</comment>
+<comment xml:lang="ru">Этот компьютер</comment>
+<comment xml:lang="zh_CN">此电脑</comment>
+<glob pattern="Этот компьютер.oppc" weight="100"/>
+<glob pattern="此电脑.oppc" weight="100"/>
+<glob pattern="This PC.oppc" weight="100"/>
+</mime-type>
+<mime-type type="application/x-oppc-link-security"><sub-class-of type="application/x-oppc-link"/><icon name="oppc-security"/>
+<comment>File Scan</comment>
+<comment xml:lang="ru">Проверка файлов</comment>
+<comment xml:lang="zh_CN">文件扫描</comment>
+<glob pattern="Проверка файлов.oppc" weight="100"/>
+<glob pattern="File Scan.oppc" weight="100"/>
+<glob pattern="文件扫描.oppc" weight="100"/>
+</mime-type>
+<mime-type type="application/x-oppc-link-settings"><sub-class-of type="application/x-oppc-link"/><icon name="oppc-settings"/>
+<comment>Settings</comment>
+<comment xml:lang="ru">Параметры</comment>
+<comment xml:lang="zh_CN">设置</comment>
+<glob pattern="Параметры.oppc" weight="100"/>
+<glob pattern="设置.oppc" weight="100"/>
+<glob pattern="Settings.oppc" weight="100"/>
+</mime-type>
+<mime-type type="application/x-oppc-link-system"><sub-class-of type="application/x-oppc-link"/><icon name="oppc-system"/>
+<comment>OPPC Task Manager</comment>
+<comment xml:lang="ru">Диспетчер задач OPPC</comment>
+<comment xml:lang="zh_CN">OPPC 任务管理器</comment>
+<glob pattern="OPPC Task Manager.oppc" weight="100"/>
+<glob pattern="Диспетчер задач OPPC.oppc" weight="100"/>
+<glob pattern="OPPC 任务管理器.oppc" weight="100"/>
+</mime-type>
+<mime-type type="application/x-oppc-link-video"><sub-class-of type="application/x-oppc-link"/><icon name="oppc-video"/>
+<comment>Lightweight Video Player</comment>
+<comment xml:lang="ru">Лёгкий видеоплеер</comment>
+<comment xml:lang="zh_CN">轻量视频播放器</comment>
+<glob pattern="Лёгкий видеоплеер.oppc" weight="100"/>
+<glob pattern="Lightweight Video Player.oppc" weight="100"/>
+<glob pattern="轻量视频播放器.oppc" weight="100"/>
+</mime-type>
+<mime-type type="application/x-oppc-link-apps"><sub-class-of type="application/x-oppc-link"/><icon name="oppc-apps"/>
+<comment>Applications</comment>
+<comment xml:lang="ru">Приложения</comment>
+<comment xml:lang="zh_CN">应用</comment>
+<glob pattern="Приложения.oppc" weight="100"/>
+<glob pattern="Applications.oppc" weight="100"/>
+<glob pattern="应用.oppc" weight="100"/>
+</mime-type>
+<mime-type type="application/x-oppc-link-updates"><sub-class-of type="application/x-oppc-link"/><icon name="oppc-updates"/>
+<comment>OPPC Update Center</comment>
+<comment xml:lang="ru">Центр обновлений OPPC</comment>
+<comment xml:lang="zh_CN">OPPC 更新中心</comment>
+<glob pattern="Центр обновлений OPPC.oppc" weight="100"/>
+<glob pattern="OPPC Update Center.oppc" weight="100"/>
+<glob pattern="OPPC 更新中心.oppc" weight="100"/>
+</mime-type>
+<mime-type type="application/x-oppc-link-report"><sub-class-of type="application/x-oppc-link"/><icon name="oppc-report"/>
+<comment>Diagnostics</comment>
+<comment xml:lang="ru">Диагностика OPPC</comment>
+<comment xml:lang="zh_CN">OPPC 诊断</comment>
+<glob pattern="Диагностика OPPC.oppc" weight="100"/>
+<glob pattern="OPPC 诊断.oppc" weight="100"/>
+<glob pattern="Diagnostics.oppc" weight="100"/>
+</mime-type>
+<mime-type type="application/x-oppc-link-run"><sub-class-of type="application/x-oppc-link"/><icon name="oppc-run"/>
+<comment>Run</comment>
+<comment xml:lang="ru">Выполнить</comment>
+<comment xml:lang="zh_CN">运行</comment>
+<glob pattern="运行.oppc" weight="100"/>
+<glob pattern="Run.oppc" weight="100"/>
+<glob pattern="Выполнить.oppc" weight="100"/>
+</mime-type>
+<mime-type type="application/x-oppc-link-deb"><sub-class-of type="application/x-oppc-link"/><icon name="oppc-deb"/>
+<comment>OPPC Installer</comment>
+<comment xml:lang="ru">Установщик OPPC</comment>
+<comment xml:lang="zh_CN">OPPC 安装程序</comment>
+<glob pattern="OPPC Installer.oppc" weight="100"/>
+<glob pattern="Установщик OPPC.oppc" weight="100"/>
+<glob pattern="OPPC 安装程序.oppc" weight="100"/>
+</mime-type>
+<mime-type type="application/x-oppc-link-backgrounds"><sub-class-of type="application/x-oppc-link"/><icon name="oppc-backgrounds"/>
+<comment>Wallpapers</comment>
+<comment xml:lang="ru">Галерея обоев</comment>
+<comment xml:lang="zh_CN">壁纸库</comment>
+<glob pattern="Wallpapers.oppc" weight="100"/>
+<glob pattern="壁纸库.oppc" weight="100"/>
+<glob pattern="Галерея обоев.oppc" weight="100"/>
+</mime-type>
+<mime-type type="application/x-oppc-link-drives"><sub-class-of type="application/x-oppc-link"/><icon name="oppc-drives"/>
+<comment>Drives and file systems</comment>
+<comment xml:lang="ru">Диски и файловые системы</comment>
+<comment xml:lang="zh_CN">磁盘和文件系统</comment>
+<glob pattern="Drives and file systems.oppc" weight="100"/>
+<glob pattern="Диски и файловые системы.oppc" weight="100"/>
+<glob pattern="磁盘和文件系统.oppc" weight="100"/>
+</mime-type></mime-info>

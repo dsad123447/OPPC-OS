@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<defs><radialGradient id="sky" cx="70%" cy="35%" r="80%"><stop stop-color="#214165"/><stop offset="1" stop-color="#090e1b"/></radialGradient>
+<linearGradient id="r" x1="0" x2="0.6" y1="0" y2="1"><stop stop-color="#69e1ef"/><stop offset=".24" stop-color="#407dd5"/><stop offset=".7" stop-color="#20245e"/><stop offset="1" stop-color="#10162a"/></linearGradient>
+<path id="wave" d="M-50 840 C520 900 840 110 1100 210 S1480 540 1790 -60 L1790 1400 H-50Z" fill="url(#r)" stroke="#87cbf5" stroke-width="1"/></defs>
+<rect width="1600" height="900" fill="url(#sky)"/>
+<use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#wave" transform="translate(0 0)" opacity="1.00"/>
+<use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#wave" transform="translate(-24 53)" opacity="0.93"/>
+<use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#wave" transform="translate(-48 106)" opacity="0.85"/>
+<use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#wave" transform="translate(-72 159)" opacity="0.78"/>
+<use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#wave" transform="translate(-96 212)" opacity="0.70"/>
+<use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#wave" transform="translate(-120 265)" opacity="0.62"/>
+<use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#wave" transform="translate(-144 318)" opacity="0.55"/>
+<use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#wave" transform="translate(-168 371)" opacity="0.47"/>
+</svg>

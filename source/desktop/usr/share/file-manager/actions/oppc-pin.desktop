@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Action
+Name=Pin to taskbar
+Name[ru]=Закрепить на панели
+Name[zh_CN]=固定到任务栏
+Icon=list-add
+Profiles=pin;
+[X-Action-Profile pin]
+Basenames=*.oppc;
+SelectionCount==1
+Exec=oppc-link --pin %f

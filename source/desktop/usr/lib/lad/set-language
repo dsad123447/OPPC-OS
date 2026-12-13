@@ -1,0 +1,27 @@
+#!/usr/bin/python3 -I
+"""Only allow installed OPPC language presets. Preserve unrelated locale settings."""
+from pathlib import Path
+import tempfile,sys,os
+languages={"ru":"ru_RU","en":"en_US","zh":"zh_CN"}
+def write(path,text):
+    with tempfile.NamedTemporaryFile(mode="w",dir=path.parent,delete=False) as f:
+        f.write(text)
+        os.fchmod(f.fileno(),0o644)
+    os.replace(f.name,path)
+def apply(code,root=Path("/etc")):
+    loc=languages[code]
+    path=root/"locale.conf"
+    keys=("LANG=","LANGUAGE=","LC_MESSAGES=","LC_ALL=")
+    lines=path.read_text().splitlines() if path.exists() else []
+    lines=[x for x in lines if not x.strip().startswith(keys)]
+    lines.extend(["LANG="+loc+".UTF-8","LANGUAGE="+loc+":"+code])
+    write(path,"\n".join(lines)+"\n")
+    profile=root/"oppc-profile"
+    if profile.is_file():
+        values=profile.read_text().splitlines()
+        if len(values)==3:
+            values[1]=code
+            write(profile,"\n".join(values)+"\n")
+if __name__=="__main__":
+    if os.getuid()!=0 or len(sys.argv)!=2 or sys.argv[1] not in languages:sys.exit(2)
+    apply(sys.argv[1])

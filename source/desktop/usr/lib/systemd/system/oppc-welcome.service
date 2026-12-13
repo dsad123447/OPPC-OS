@@ -1,0 +1,13 @@
+[Unit]
+Description=OPPC local account enrollment
+ConditionPathExists=/var/lib/lad/oppc-init-created
+ConditionPathExists=!/var/lib/lad/owner-ready
+Before=lightdm.service
+After=local-fs.target
+[Service]
+Type=simple
+ExecStart=/usr/lib/lad/enroll
+Restart=on-failure
+RestartSec=5
+UMask=0077
+LimitCORE=0

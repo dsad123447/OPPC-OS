@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Show Desktop
+Name[ru]=Показать рабочий стол
+Name[zh_CN]=显示桌面
+Icon=user-desktop
+Exec=lad-action desktop
+Terminal=false

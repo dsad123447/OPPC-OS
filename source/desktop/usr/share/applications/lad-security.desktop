@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=File Scan
+Name[ru]=Проверка файлов
+Name[zh_CN]=文件扫描
+Exec=lad-settings --security
+Icon=oppc-security
+Terminal=false
+Categories=Settings;Security;

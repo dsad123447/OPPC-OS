@@ -1,0 +1,349 @@
+#!/usr/bin/python3
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gio, GLib, Gtk
+
+sys.path.insert(0, "/usr/lib/lad")
+from desktop_tools import save, SHARE, STATE, cpu_percent, cpu_ticks, memory, modify_panel, panel_pins, temperatures
+
+from oppc_i18n import t as tr
+
+
+class Settings(Gtk.Application):
+    def __init__(self, initial):
+        super().__init__(application_id="org.lad.Settings", flags=Gio.ApplicationFlags.NON_UNIQUE)
+        self.initial = initial
+        self.scan_process = None
+
+    def do_activate(self):
+        self.window = Gtk.ApplicationWindow(application=self, title=tr("Параметры", "Settings", "设置"))
+        from visual import style
+        style(self.window)
+        self.window.set_default_size(790, 520)
+        self.window.connect("destroy", self.on_close)
+        self.tabs = Gtk.Notebook()
+        self.tabs.set_border_width(10)
+        self.tabs.set_scrollable(True)
+        self.window.add(self.tabs)
+        self.appearance()
+        self.system()
+        self.media()
+        self.security()
+        self.performance()
+        updates=self.page(tr("Обновления","Updates", "更新"))
+        self.status(updates,tr("Обновления OPPC устанавливаются без перезаписи microSD.","Install OPPC updates without reflashing the card.", "无需重写 microSD 卡即可更新 OPPC。"))
+        self.button(updates,tr("Центр обновлений","Update Center", "更新中心"),lambda:self.open("oppc-updates"))
+        self.button(updates,tr("Язык и тема профиля","Profile language and theme", "个人语言和主题"),lambda:self.open("oppc-welcome"))
+        self.button(updates,tr("Изменить пароль","Change password", "更改密码"),lambda:self.open("xterm","-u8","-T",tr("OPPC · Пароль","OPPC · Password","OPPC · 密码"),"-e","passwd"))
+        self.window.show_all()
+        self.cancel.set_sensitive(False)
+        self.tabs.set_current_page(self.initial)
+        self.timer = None
+        self.tabs.connect("switch-page", self.monitor_page)
+        self.monitor_page(self.tabs, None, self.initial)
+        if self.initial == 3 and len(sys.argv)>2:
+            self.scan(None,sys.argv[2])
+
+    def page(self, title):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, border_width=16)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(box)
+        self.tabs.append_page(scroll, Gtk.Label(label=title))
+        return box
+
+    def button(self, box, text, callback):
+        button = Gtk.Button(label=text, halign=Gtk.Align.START)
+        button.connect("clicked", lambda *_: callback())
+        box.pack_start(button, False, False, 0)
+        return button
+
+    def status(self, box, text=""):
+        label = Gtk.Label(label=text, xalign=0, wrap=True, selectable=True)
+        box.pack_start(label, False, False, 0)
+        return label
+
+    def open(self, *args):
+        try:
+            subprocess.Popen(args)
+            return True
+        except OSError as error:
+            dialog = Gtk.MessageDialog(
+                transient_for=self.window, modal=True, message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.CLOSE, text=str(error))
+            dialog.run()
+            dialog.destroy()
+            return False
+
+    def choose(self, title, action=Gtk.FileChooserAction.OPEN, images=False):
+        picker = Gtk.FileChooserNative.new(title, self.window, action, None, None)
+        if images:
+            image_filter = Gtk.FileFilter()
+            image_filter.set_name(tr("Изображения", "Images", "图像"))
+            image_filter.add_pixbuf_formats()
+            picker.add_filter(image_filter)
+        selected = picker.get_filename() if picker.run() == Gtk.ResponseType.ACCEPT else None
+        picker.destroy()
+        return selected
+
+    def system_language(self):
+        dialog=Gtk.Dialog(title=tr("Язык системы","System language","系统语言"),transient_for=self.window,modal=True)
+        dialog.add_button(tr("Отмена","Cancel","取消"),Gtk.ResponseType.CANCEL)
+        dialog.add_button(tr("Применить","Apply","应用"),Gtk.ResponseType.OK)
+        area=dialog.get_content_area()
+        area.set_border_width(18)
+        area.set_spacing(12)
+        area.add(Gtk.Label(label=tr("Изменить язык профиля, экрана входа и системных сообщений. Потребуется пароль администратора и повторный вход.","Change the profile, login screen and system messages. Requires administrator password and signing in again.","更改个人界面、登录屏幕和系统消息语言。需要管理员密码，重新登录后生效。"),wrap=True,max_width_chars=44))
+        from oppc_i18n import selected
+        choice=Gtk.ComboBoxText()
+        for code,title in [("ru","Русский"),("en","English"),("zh","简体中文")]:choice.append(code,title)
+        choice.set_active_id(selected())
+        area.add(choice)
+        dialog.show_all()
+        ok=dialog.run()==Gtk.ResponseType.OK
+        code=choice.get_active_id()
+        dialog.destroy()
+        if not ok:return
+        proc=subprocess.Popen(["oppc-admin","language",code])
+        def done():
+            if proc.poll() is None:return True
+            if proc.returncode==0:save(STATE/"language",code)
+            return False
+        GLib.timeout_add(500,done)
+
+    def appearance(self):
+        box = self.page(tr("Оформление", "Appearance", "外观"))
+        self.button(box, tr("Выбрать обои…", "Choose wallpaper…", "选择壁纸…"), self.wallpaper)
+        self.button(box, tr("Восстановить обои «OPPC OS»", "Restore OPPC wallpaper", "恢复 OPPC 默认壁纸"),
+                    lambda: self.set_wallpaper(SHARE / "aurora.svg"))
+        self.button(box,tr("Галерея обоев","Wallpaper gallery", "壁纸库"),lambda:self.open("oppc-backgrounds"))
+        self.button(box,tr("Команды и плагины","Commands and plugins", "命令和插件"),lambda:self.open("oppc-run","--plugins"))
+        self.button(box, tr("Язык интерфейса…", "Interface language…", "界面语言…"), lambda: self.open("lad-language"))
+        self.button(box,tr("Язык всей системы…","System language…","系统语言…"),self.system_language)
+        self.status(box, tr("Другие программы используют новый язык после повторного входа.", "Other apps use the new language after signing in again.", "重新登录后，其他应用将使用新语言。"))
+        self.status(box, tr("Закреплённые на панели приложения", "Apps pinned to the taskbar", "固定到任务栏的应用"))
+        self.pin_list = Gtk.ComboBoxText()
+        box.pack_start(self.pin_list, False, False, 0)
+        self.remove = self.button(box, tr("Открепить выбранное", "Unpin selected app", "取消固定所选应用"), self.unpin)
+        self.refresh_pins()
+        self.status(box, tr("Чтобы добавить новый ярлык, откройте ⋯ рядом с приложением в меню «Пуск».",
+                            "To add a shortcut, open ⋯ next to an app in Start.", "在“开始”菜单中，点击应用旁的 ⋯ 即可添加快捷方式。"))
+
+    def choice(self, box, title, values, key, default, callback=None):
+        self.status(box,title)
+        combo=Gtk.ComboBoxText()
+        for value,label in values:
+            combo.append(value,label)
+        try:
+            selected=(STATE/key).read_text().strip()
+        except OSError:
+            selected=default
+        combo.set_active_id(selected if selected in dict(values) else default)
+        combo.connect("changed",lambda widget: (callback or (lambda v: save(STATE/key,v)))(widget.get_active_id()))
+        box.pack_start(combo,False,False,0)
+
+    def performance(self):
+        box=self.page(tr("Устройство","Device", "设备"))
+        self.status(box,"OPPC OS 2.5   •   " + os.uname().machine)
+        self.choice(box,tr("Тема GTK после входа","GTK theme on next login", "下次登录时使用的 GTK 主题"),[("dark",tr("Аврора · тёмная","Aurora Dark","极光 · 深色")),("light",tr("Аврора · светлая","Aurora Light","极光 · 浅色"))],"theme","dark")
+        self.choice(box,tr("Высота видео по ссылке","Online video height", "在线视频分辨率"),[(x,x+"p") for x in ("360","480","720")],"video-height","480")
+        if Path("/usr/local/sbin/oppc-swap").exists():
+            self.status(box,tr("Подкачка на карте после перезапуска, требуется администратор","Card swap after reboot, admin required", "重启后使用存储卡上的交换空间，需要管理员权限"))
+            self.swap_size=Gtk.ComboBoxText()
+            for n in range(5): self.swap_size.append(str(n),str(n)+" GiB")
+            self.swap_size.set_active(3)
+            box.pack_start(self.swap_size,False,False,0)
+            self.button(box,tr("Сохранить размер","Save size", "保存大小"),lambda:self.open("oppc-admin","swap",self.swap_size.get_active_id()))
+        governors=Path("/sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors")
+        if governors.exists():
+            labels={"powersave":tr("Энергосбережение","Power saving","节能"),
+                    "schedutil":tr("Автоматически","Automatic","自动"),
+                    "ondemand":tr("По нагрузке","On demand","按需"),
+                    "performance":tr("Производительность","Performance","性能"),
+                    "conservative":tr("Плавное ускорение","Conservative","保守")}
+            choices=[(g,labels[g]) for g in governors.read_text().split() if g in labels]
+            self.choice(box,tr("Режим CPU до перезагрузки","CPU governor until reboot", "重启前使用的 CPU 调频策略"),choices,"governor",governors.with_name("scaling_governor").read_text().strip(),lambda g:self.open("oppc-admin","governor",g))
+        self.button(box,tr("Диагностика графики и системы","Graphics and system diagnostics", "图形和系统诊断"),lambda:self.open("oppc-report"))
+        self.button(box,tr("Установить файл .deb","Install .deb file", "安装 .deb 软件包"),lambda:self.open("oppc-deb"))
+        self.button(box,tr("Приложения","Applications", "应用"),lambda:self.open("oppc-apps"))
+        self.button(box,tr("Параметры экрана","Display modes", "显示模式"),lambda:self.open("oppc-display"))
+
+    def refresh_pins(self):
+        self.pin_list.remove_all()
+        pins = panel_pins()
+        for path in pins:
+            app = Gio.DesktopAppInfo.new_from_filename(path)
+            self.pin_list.append(path, app.get_display_name() if app else Path(path).stem)
+        if pins:
+            self.pin_list.set_active(0)
+        self.remove.set_sensitive(bool(pins))
+
+    def unpin(self):
+        path = self.pin_list.get_active_id()
+        if path:
+            modify_panel(path, remove=True)
+            self.refresh_pins()
+
+    def wallpaper(self):
+        file = self.choose(tr("Выбрать изображение", "Choose a picture", "选择图片"), images=True)
+        if file:
+            self.set_wallpaper(file)
+
+    def set_wallpaper(self, file):
+        self.open("pcmanfm", "--profile=lad", "--wallpaper-mode=crop", "--set-wallpaper", str(file))
+
+    def system(self):
+        box = self.page(tr("Система", "System", "系统"))
+        self.button(box,tr("Диски и файловые системы","Drives and file systems","磁盘和文件系统"),lambda:self.open("oppc-drives"))
+        self.system_bars = []
+        for name in [tr("Процессор", "Processor", "处理器"), tr("Оперативная память", "Memory", "内存"), tr("Диск", "Storage", "存储")]:
+            self.status(box, name)
+            bar = Gtk.ProgressBar(show_text=True)
+            box.pack_start(bar, False, False, 0)
+            self.system_bars.append(bar)
+        self.sensors = self.status(box)
+        self.button(box, tr("Открыть список процессов", "Open process list", "查看进程列表"), lambda: self.open("oppc-tasks"))
+        self.button(box, tr("Настройки сети", "Network settings", "网络设置"), lambda: self.open("nm-connection-editor"))
+        self.button(box, tr("Настройки звука", "Sound settings", "声音设置"), lambda: self.open("pavucontrol"))
+
+    def monitor_page(self, _tabs, _page, index):
+        if self.timer is not None:
+            GLib.source_remove(self.timer)
+            self.timer = None
+        if index == 1:
+            self.before = cpu_ticks()
+            self.update_usage()
+            self.timer = GLib.timeout_add_seconds(2, self.update_usage)
+
+    def update_usage(self):
+        from gi.repository import Gdk
+        if not self.window.get_mapped() or self.window.get_window().get_state() & Gdk.WindowState.ICONIFIED:return True
+        after = cpu_ticks()
+        cpu = cpu_percent(self.before, after)
+        self.before = after
+        mem = memory()
+        disk = shutil.disk_usage("/")
+        figures = [(cpu / 100, f"{cpu:.0f}%")]
+        for used, total in [(mem["MemTotal"] - mem["MemAvailable"], mem["MemTotal"]), (disk.used, disk.total)]:
+            figures.append((used / total, f"{used / 2**30:.2f} / {total / 2**30:.2f} GiB"))
+        for bar, (fraction, text) in zip(self.system_bars, figures):
+            bar.set_fraction(fraction)
+            bar.set_text(text)
+        zones = [f"{name} · {value:.1f} °C" for name, value in temperatures()]
+        freq=Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq")
+        try: zones.append(f"{int(freq.read_text())//1000} MHz")
+        except (OSError,ValueError): pass
+        self.sensors.set_text("   ".join(zones[:5])+"\n"+tr("Подкачка   ","Swap   ","交换空间   ")+f'{(mem["SwapTotal"]-mem["SwapFree"])/2**30:.2f} / {mem["SwapTotal"]/2**30:.2f} GiB')
+        return GLib.SOURCE_CONTINUE
+
+    def media(self):
+        box = self.page(tr("Видео и архивы", "Video & archives", "视频和压缩文件"))
+        self.button(box, tr("Открыть видеофайл…", "Open a video file…", "打开视频文件…"), lambda: self.open("lad-video"))
+        self.status(box, tr("Видео по ссылке в лёгком плеере (до 360/480/720p / 30 кадров/с)",
+                            "Play a video URL in the lightweight player (360/480/720p / 30 fps)", "使用轻量播放器播放链接中的视频（360/480/720p，最高 30 帧/秒）"))
+        self.video_url = Gtk.Entry(placeholder_text="https://")
+        self.video_url.connect("activate", lambda *_: self.open_url())
+        box.pack_start(self.video_url, False, False, 0)
+        self.button(box, tr("Воспроизвести", "Play", "播放"), self.open_url)
+        self.media_status = self.status(box)
+        self.button(box, tr("Открыть архиватор", "Open Archive Manager", "打开压缩文件管理器"), lambda: self.open("xarchiver"))
+        self.status(box, "ZIP · 7z · TAR.GZ · TAR.XZ")
+
+    def open_url(self):
+        url = self.video_url.get_text().strip()
+        if not url.startswith(("https://", "http://")) or len(url) < 10:
+            self.media_status.set_text(tr("Введите ссылку HTTP или HTTPS.", "Enter an HTTP or HTTPS URL.", "请输入 HTTP 或 HTTPS 链接。"))
+            return
+        if self.open("lad-video", url):
+            self.media_status.set_text("")
+
+    def security(self):
+        box = self.page(tr("Безопасность", "Security", "安全"))
+        database = Path("/var/lib/clamav")
+        self.status(box, tr("ClamAV проверяет выбранные файлы и папки по запросу.",
+                            "ClamAV scans selected files and folders on demand.", "ClamAV 可按需扫描所选文件和文件夹。"))
+        if not shutil.which("clamscan"):
+            self.status(box, tr("Для проверки установите clamav и clamav-freshclam.",
+                                "Install clamav and clamav-freshclam to scan files.", "请先安装 clamav 和 clamav-freshclam。"))
+        elif not any((database / ("main." + suffix)).exists() for suffix in ("cvd", "cld")):
+            self.status(box, tr("Базы загружаются через FreshClam. Для первой загрузки нужен интернет.",
+                                "FreshClam downloads signatures. The first download requires internet.", "FreshClam 负责下载病毒特征库。首次下载需要联网。"))
+        self.scan_file = self.button(box, tr("Проверить файл…", "Scan a file…", "扫描文件…"),
+                                     lambda: self.scan(Gtk.FileChooserAction.OPEN))
+        self.scan_folder = self.button(box, tr("Проверить папку…", "Scan a folder…", "扫描文件夹…"),
+                                       lambda: self.scan(Gtk.FileChooserAction.SELECT_FOLDER))
+        self.cancel = self.button(box, tr("Остановить проверку", "Stop scan", "停止扫描"), self.cancel_scan)
+        self.scan_status = self.status(box)
+        self.report = Gtk.TextView(editable=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR)
+        scroll = Gtk.ScrolledWindow()
+        scroll.add(self.report)
+        box.pack_start(scroll, True, True, 0)
+
+    def scan(self, action, target=None):
+        if self.scan_process is not None:
+            return
+        if not shutil.which("clamscan"):
+            self.scan_status.set_text(tr("ClamAV не установлен.", "ClamAV is not installed.", "未安装 ClamAV。"))
+            return
+        target = target or self.choose(tr("Выбрать для проверки", "Select what to scan", "选择要扫描的项目"), action)
+        if not target:
+            return
+        mem = memory()
+        if mem["MemAvailable"] + mem["SwapFree"] < 750 * 2**20:
+            self.scan_status.set_text(tr("Мало доступной памяти. Закройте браузер и повторите проверку.",
+                                         "Memory is low. Close the browser and try again.", "可用内存不足。请关闭浏览器后重试。"))
+            return
+        self.report.get_buffer().set_text("")
+        try:
+            STATE.mkdir(parents=True, exist_ok=True)
+            self.scan_process = Gio.Subprocess.new(
+                ["flock", "--no-fork", "--nonblock", "--conflict-exit-code", "3", str(STATE / "scan.lock"),
+                 "nice", "-n", "12", "clamscan", "--recursive", "--infected", "--alert-exceeds-max", "--", target],
+                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE)
+        except (GLib.Error, OSError) as error:
+            self.scan_status.set_text(str(error))
+            return
+        self.scan_file.set_sensitive(False)
+        self.scan_folder.set_sensitive(False)
+        self.cancel.set_sensitive(True)
+        self.scan_status.set_text(tr("Идёт проверка…", "Scanning…", "正在扫描…"))
+        self.scan_process.communicate_async(None, None, self.scan_finished, None)
+
+    def scan_finished(self, process, result, _data):
+        self.scan_process = None
+        self.scan_file.set_sensitive(True)
+        self.scan_folder.set_sensitive(True)
+        self.cancel.set_sensitive(False)
+        try:
+            _, output, _ = process.communicate_finish(result)
+            self.report.get_buffer().set_text(output.get_data().decode(errors="replace")[-30000:])
+        except GLib.Error as error:
+            self.scan_status.set_text(str(error))
+            return
+        status = process.get_exit_status() if process.get_if_exited() else -1
+        self.scan_status.set_text({
+            -1: tr("Проверка остановлена.", "Scan stopped.", "扫描已停止。"),
+            0: tr("Известных угроз не обнаружено.", "No known threats found.", "未发现已知威胁。"),
+            1: tr("Есть срабатывания. Подробности в отчёте.", "Scan alerts found. See the report.", "扫描发现可疑项目。请查看报告。"),
+            3: tr("Другая проверка уже идёт.", "Another scan is already running.", "已有扫描任务在运行。"),
+        }.get(status, tr("Проверка не завершилась. Подробности в отчёте.", "Scan did not finish. See the report.", "扫描未完成。请查看报告。")))
+
+    def cancel_scan(self):
+        if self.scan_process:
+            self.scan_process.force_exit()
+
+    def on_close(self, _window):
+        self.cancel_scan()
+        if self.timer is not None:
+            GLib.source_remove(self.timer)
+
+
+if __name__ == "__main__":
+    initial = {"--updates": 5, "--system": 1, "--media": 2, "--security": 3}.get(sys.argv[1] if len(sys.argv) > 1 else "", 0)
+    sys.exit(Settings(initial).run([sys.argv[0]]))

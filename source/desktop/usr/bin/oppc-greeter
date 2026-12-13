@@ -1,0 +1,206 @@
+#!/usr/bin/python3 -I
+import os,sys,pwd,time,subprocess,resource
+from pathlib import Path
+resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+sys.path.insert(0,"/usr/lib/lad")
+import gi
+gi.require_version("Gtk","3.0")
+gi.require_version("Gdk","3.0")
+gi.require_version("LightDM","1")
+from gi.repository import Gtk,Gdk,GLib,LightDM
+import intro
+from input_assist import InputAssist
+try:owner,language,mode=Path("/etc/oppc-profile").read_text().splitlines()
+except (ValueError,OSError):owner,language,mode="","ru","password"
+def t(r,e,z):return {"en":e,"zh":z}.get(language,r)
+
+class Gate(Gtk.Window):
+    def __init__(self,daemon,users):
+        super().__init__()
+        self.dm=daemon
+        self.busy=False
+        self.set_decorated(False)
+        self.move(0,0)
+        screen=Gdk.Screen.get_default()
+        self.set_default_size(screen.get_width(),screen.get_height())
+        self.fullscreen()
+        compact=screen.get_height()<600
+        css=Gtk.CssProvider()
+        css.load_from_data(b"""
+        window {background:linear-gradient(135deg,#102337,#102138 42%,#191d38 76%,#2b2350);}
+        label,checkbutton {color:#eef6ff;}
+        #card {background:#16263d;border:1px solid #354c65;border-radius:22px;padding:26px;}
+        entry,button,combobox button {background:#0b192c;color:white;border:1px solid #39536b;border-radius:10px;padding:8px;box-shadow:none;text-shadow:none;}
+        button:hover {background:#314968;}
+        #card button:focus, #card entry:focus {outline:2px solid #82d9ff;outline-offset:-3px;}
+        #login {background:#76e0d4;color:#092332;font-weight:bold;}
+        #login label {color:#092332;}
+        #login:hover {background:#a2eee6;}
+        #alert {color:#ffc7a6;}
+        #hint {color:#a1c9d6;}
+        menu label {color:#233554;}
+        """)
+        Gtk.StyleContext.add_provider_for_screen(screen,css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        stack=self.stack=Gtk.Stack()
+        stack.set_homogeneous(False)
+        self.add(stack)
+        landing=Gtk.EventBox()
+        stack.add_named(landing,"clock")
+        def column(gap):
+            return Gtk.Box(orientation=Gtk.Orientation.VERTICAL,halign=Gtk.Align.CENTER,valign=Gtk.Align.CENTER,spacing=gap)
+        hero=column(10)
+        hero.add(intro.logo(58))
+        self.clock=Gtk.Label()
+        hero.add(self.clock)
+        self.date=Gtk.Label()
+        hero.add(self.date)
+        self.tick()
+
+        hint=Gtk.Label(label=t("⌃   Проведите вверх или нажмите Enter","⌃   Swipe up or press Enter","⌃   向上滑动或按回车"),margin_top=44)
+        hint.set_name("hint")
+        hero.add(hint)
+        text=t("Проверить мышь","Test mouse","测试鼠标")+"  ·  F2"
+        check=Gtk.Button(label=text)
+        check.connect("clicked",lambda *_:self.assist.toggle())
+        hero.add(check)
+        landing.add(hero)
+        landing.add_events(Gdk.EventMask.BUTTON_PRESS_MASK|Gdk.EventMask.BUTTON_RELEASE_MASK|Gdk.EventMask.SCROLL_MASK|Gdk.EventMask.TOUCH_MASK)
+        self.drag=Gtk.GestureDrag.new(landing)
+        self.drag.connect("drag-end",lambda _,x,y:self.reveal() if stack.get_visible_child_name()=="clock" and (y < -32 or abs(y)<8) else None)
+        landing.connect("button-press-event",self.pointer)
+        landing.connect("scroll-event",lambda *_:self.reveal())
+        self.connect("key-press-event",self.key)
+        self.connect("delete-event",lambda *_:True)
+        card=column(5 if compact else 10)
+        card.set_name("card")
+        card.set_size_request(340,-1)
+        scroll=Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(card)
+        stack.add_named(scroll,"login")
+        if not compact:card.add(intro.logo(60))
+        heading=Gtk.Label()
+        heading.set_markup('<span size="x-large" weight="bold">'+t("Вход в OPPC","Sign in to OPPC","登录 OPPC")+'</span>')
+        card.add(heading)
+        self.users=Gtk.ComboBoxText()
+        for name in users:self.users.append(name,name)
+        if not self.users.set_active_id(owner):self.users.set_active(0)
+        card.add(self.users)
+        self.caption=Gtk.Label(label=t("Пароль","Password","密码"),xalign=0)
+        self.caption.set_name("hint")
+        card.add(self.caption)
+        self.secret=Gtk.Entry(visibility=False,placeholder_text=t("Пароль","Password","密码"))
+        self.secret.set_max_length(128)
+        self.secret.connect("activate",self.login)
+        card.add(self.secret)
+        self.peek=Gtk.CheckButton(label=t("Показать пароль","Show password","显示密码"))
+        self.peek.connect("toggled",lambda w:self.secret.set_visibility(w.get_active()))
+        card.add(self.peek)
+        self.alert=Gtk.Label(wrap=True,max_width_chars=36)
+        self.alert.set_name("alert")
+        card.add(self.alert)
+        self.submit=Gtk.Button(label=t("Войти","Sign in","登录"))
+        self.submit.set_name("login")
+        self.submit.connect("clicked",self.login)
+        card.add(self.submit)
+        back=Gtk.Button(label=t("Назад","Back","返回"))
+        back.connect("clicked",self.back)
+        controls=Gtk.Box(spacing=8,homogeneous=True)
+        controls.add(back)
+        mouse=Gtk.Button(label=t("Мышь","Mouse","鼠标")+" · F2")
+        mouse.connect("clicked",lambda *_:self.assist.toggle())
+        controls.add(mouse)
+        card.add(controls)
+        kb=Gtk.Label(label="EN  /  RU     ·     Alt + Shift")
+        kb.set_name("hint")
+        card.add(kb)
+        self.users.connect("changed",self.reset)
+        daemon.connect("show-prompt",self.prompt)
+        daemon.connect("authentication-complete",self.complete)
+        daemon.cancel_autologin()
+        self.assist=InputAssist(self,stack,t,self.mask)
+        self.show_all()
+        self.reset()
+        intro.start(stack,"clock")
+        self.get_window().focus(Gdk.CURRENT_TIME)
+    def mask(self):
+        if self.busy:return False
+        self.peek.set_active(False)
+    def pointer(self,_,event):
+        if event.button==3:
+            return self.assist.context(self,event)
+        return False
+    def tick(self):
+        self.clock.set_markup('<span size="74000" weight="light">'+time.strftime("%H:%M")+'</span>')
+        self.date.set_markup('<span size="large">'+time.strftime("%d.%m.%Y")+'   ·   OPPC OS</span>')
+        GLib.timeout_add_seconds(max(1,60-time.localtime().tm_sec),self.tick)
+        return False
+    def key(self,_,event):
+        if self.stack.get_visible_child_name()=="intro" and event.keyval in (Gdk.KEY_F2,Gdk.KEY_F5):
+            self.stack.set_visible_child_name("clock")
+        response=self.assist.key(event)
+        if self.assist.active() or response:return bool(response)
+        if self.stack.get_visible_child_name()!="login":
+            if event.keyval in (Gdk.KEY_Return,Gdk.KEY_space,Gdk.KEY_Up,Gdk.KEY_KP_Enter):self.reveal()
+            return True
+        if event.keyval==Gdk.KEY_Escape:self.back();return True
+        return False
+    def reveal(self):
+        self.stack.set_transition_duration(160)
+        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_UP)
+        self.stack.set_visible_child_name("login")
+        (self.submit if self.free() else self.secret).grab_focus()
+        return True
+    def back(self,*_):
+        if self.busy:return
+        self.reset()
+        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_DOWN)
+        self.stack.set_visible_child_name("clock")
+    def free(self):
+        return bool(self.users.get_active_id() and self.users.get_active_id()==self.dm.get_autologin_user_hint() and not self.dm.get_lock_hint())
+    def reset(self,*_):
+        self.busy=False
+        self.users.set_sensitive(True)
+        self.secret.set_text("")
+        self.peek.set_active(False)
+        for w in (self.caption,self.secret,self.peek):w.set_visible(not self.free())
+        self.alert.set_text("")
+        self.submit.set_sensitive(True)
+        self.secret.set_sensitive(True)
+        self.peek.set_sensitive(True)
+    def login(self,*_):
+        if self.busy:return
+        self.busy=True
+        self.peek.set_active(False)
+        self.sent=False
+        for w in (self.users,self.secret,self.submit,self.peek):w.set_sensitive(False)
+        try:
+            ok=self.dm.authenticate_autologin() if self.free() else self.dm.authenticate(self.users.get_active_id())
+            if not ok:self.fail()
+        except GLib.Error:self.fail()
+    def prompt(self,dm,message,kind):
+        if self.sent or kind!=LightDM.PromptType.SECRET or self.free():
+            dm.cancel_authentication()
+            return
+        self.sent=True
+        try:dm.respond(self.secret.get_text())
+        except GLib.Error:self.fail()
+        self.secret.set_text("")
+    def fail(self):
+        self.reset()
+        self.alert.set_text(t("Вход не выполнен. Проверьте пароль, Caps Lock и раскладку.","Check password, Caps Lock and layout.","请检查密码和输入法。"))
+        self.secret.grab_focus()
+    def complete(self,dm):
+        try:
+            if dm.get_is_authenticated() and dm.get_authentication_user()==self.users.get_active_id() and dm.start_session_sync("lad"):return
+        except GLib.Error:pass
+        self.fail()
+
+if __name__=="__main__":
+    users=[p.pw_name for p in pwd.getpwall() if 1000<=p.pw_uid<60000 and p.pw_name!="lad" and p.pw_shell not in ("/bin/false","/usr/sbin/nologin")]
+    if not users:os.execl("/usr/sbin/lightdm-gtk-greeter","lightdm-gtk-greeter")
+    subprocess.call(["setxkbmap","-layout","us,ru","-option","grp:alt_shift_toggle"])
+    dm=LightDM.Greeter()
+    if not dm.connect_to_daemon_sync():sys.exit(1)
+    window=Gate(dm,users)
+    Gtk.main()

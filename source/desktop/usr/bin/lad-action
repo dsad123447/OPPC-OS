@@ -1,0 +1,66 @@
+#!/usr/bin/python3
+import datetime
+import os
+import re
+import subprocess
+import sys
+sys.path.insert(0,"/usr/lib/lad")
+from oppc_i18n import t
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True, env=dict(os.environ, LC_ALL="C"))
+
+
+def snap(right):
+    # Place the active window on its own monitor, allowing for desktop struts.
+    wid = output("xdotool", "getactivewindow").strip()
+    prop = output("xprop", "-id", wid, "_NET_WM_WINDOW_TYPE")
+    if any(t in prop for t in ("_DOCK", "_DESKTOP")):
+        return
+    geometry = output("xwininfo", "-id", wid)
+    def field(key):
+        return int(re.search(re.escape(key) + r":\s*(-?\d+)", geometry).group(1))
+    cx = field("Absolute upper-left X") + field("Width") // 2
+    cy = field("Absolute upper-left Y") + field("Height") // 2
+    screens = re.findall(r" connected(?: primary)? (\d+)x(\d+)([+-]\d+)([+-]\d+)", output("xrandr", "--query"))
+    if not screens:
+        return
+    monitors = [tuple(map(int, s)) for s in screens]
+    w, h, x, y = next((s for s in monitors if s[2] <= cx < s[2]+s[0] and s[3] <= cy < s[3]+s[1]), monitors[0])
+    current = next(l for l in output("wmctrl", "-d").splitlines() if " * " in l)
+    area = re.search(r"WA:\s*(-?\d+),(-?\d+)\s+(\d+)x(\d+)", current)
+    if area:
+        ax, ay, aw, ah = map(int, area.groups())
+        x2, y2 = min(x+w, ax+aw), min(y+h, ay+ah)
+        x, y = max(x, ax), max(y, ay)
+        w, h = x2-x, y2-y
+    ext = output("xprop", "-id", wid, "_NET_FRAME_EXTENTS")
+    bounds = list(map(int, re.findall(r"\d+", ext.partition("=")[2]))) or [0]*4
+    left, top = w // 2, y
+    edge = x + (left if right else 0)
+    width = (w-left if right else left) - bounds[0] - bounds[1]
+    height = h - bounds[2] - bounds[3]
+    ident = hex(int(wid))
+    subprocess.run(["wmctrl", "-ir", ident, "-b", "remove,maximized_vert,maximized_horz"], check=True)
+    subprocess.run(["wmctrl", "-ir", ident, "-e", f"0,{edge},{top},{max(1,width)},{max(1,height)}"], check=True)
+
+
+action = sys.argv[1] if len(sys.argv) > 1 else ""
+if action in ("left", "right"):
+    snap(action == "right")
+elif action == "desktop":
+    state = output("xprop", "-root", "_NET_SHOWING_DESKTOP").strip()
+    os.execlp("wmctrl", "wmctrl", "-k", "off" if state.endswith("= 1") else "on")
+elif action == "calendar":
+    os.execlp("zenity", "zenity", "--calendar", "--title="+t("Календарь","Calendar","日历"), "--text="+datetime.date.today().strftime("%x"))
+elif action in ("logout", "poweroff", "reboot"):
+    titles = {
+        "logout": t("Завершить сеанс?","Sign out?","要注销吗？"),
+        "poweroff": t("Выключить компьютер?","Shut down the computer?","要关机吗？"),
+        "reboot": t("Перезагрузить компьютер?","Restart the computer?","要重启吗？")
+    }
+    if subprocess.run(["zenity", "--question", "--title=OPPC OS", "--text="+titles[action], "--ok-label="+t("Да","Yes","是"), "--cancel-label="+t("Отмена","Cancel","取消")]).returncode == 0:
+        if action == "logout":
+            os.execlp("openbox", "openbox", "--exit")
+        os.execlp("systemctl", "systemctl", action)

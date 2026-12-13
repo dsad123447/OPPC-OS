@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=OPPC Installer
+Name[ru]=Установщик OPPC
+Name[zh_CN]=OPPC 安装程序
+Exec=oppc-deb %f
+Icon=oppc-deb
+Terminal=false
+Categories=System;
+MimeType=application/vnd.debian.binary-package;application/x-deb;

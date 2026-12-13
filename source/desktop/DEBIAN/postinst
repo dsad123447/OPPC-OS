@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+[ "$1" = configure ] || exit 0
+state=/var/lib/lad
+for loc in ru_RU en_US zh_CN; do
+    if ! grep -qi "^$loc.UTF-8 UTF-8" /etc/locale.gen; then
+        printf '%s.UTF-8 UTF-8\n' "$loc" >>/etc/locale.gen
+    fi
+    if [ ! -e "/usr/lib/locale/$loc.utf8/LC_CTYPE" ] && ! locale -a | grep -iq "^$loc.utf8$"; then
+        localedef --no-archive -i "$loc" -f UTF-8 "$loc.UTF-8"
+    fi
+done
+auto=/etc/lightdm/lightdm.conf.d/90-lad-local.conf
+if [ -e "$state/guest-enabled" ] && [ ! -e "$state/owner-ready" ] &&
+   [ ! -e "$state/owner-pending" ] && grep -qx 'autologin-user=lad' "$auto" &&
+   ! awk -F: '$3>=1000 && $3<60000 && $1!="lad"{seen=1} END{exit !seen}' /etc/passwd; then
+    if ! getent passwd oppc-init >/dev/null; then
+        useradd --system --create-home --home-dir /var/lib/oppc-init --shell /bin/sh oppc-init
+        touch "$state/oppc-init-created"
+    fi
+    if [ -e "$state/oppc-init-created" ]; then
+        printf '[Seat:*]\nautologin-user=oppc-init\nautologin-user-timeout=0\nautologin-session=lad\n' > "$auto.new"
+        mv "$auto.new" "$auto"
+        install -d /etc/systemd/system/lightdm.service.wants
+        ln -sfn /usr/lib/systemd/system/oppc-welcome.service /etc/systemd/system/lightdm.service.wants/oppc-welcome.service
+        if [ -d /run/systemd/system ]; then systemctl stop lad-local-owner.service || :; fi
+    fi
+fi
+if [ -f /etc/armbian-release ] && grep -q '^PRETTY_NAME="OPPC OS 2\.' /etc/os-release; then
+    sed -i 's/^PRETTY_NAME="OPPC OS 2\.[^"]*"/PRETTY_NAME="OPPC OS 2.5 · Debian 13 (Armbian)"/' /etc/os-release
+    if grep -q '^OPPC OS 2\.' /etc/issue; then printf 'OPPC OS 2.5 \\l\n' >/etc/issue; fi
+fi
+if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi

@@ -1,0 +1,149 @@
+#!/usr/bin/python3
+import gi,os,sys,shlex,subprocess
+from pathlib import Path
+gi.require_version("Gtk","3.0")
+gi.require_version("Gdk","3.0")
+from gi.repository import Gtk,Gio,Gdk,GLib
+sys.path.insert(0,"/usr/lib/lad")
+import plugins
+from visual import style,title
+from oppc_i18n import t, error_text
+def app(obj):
+    entry=Path("/usr/share/applications")/obj["application"]
+    try:info=Gio.DesktopAppInfo.new_from_filename(str(entry))
+    except (TypeError,GLib.Error):info=None
+    if not info or info.get_nodisplay():raise ValueError(t("Программа недоступна","Application unavailable", "应用不可用"))
+    return info
+class Run(Gtk.Window):
+    def __init__(self):
+        super().__init__(title=t("OPPC · Выполнить","OPPC · Run", "OPPC · 运行"))
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_default_size(540,370)
+        self.connect("destroy",Gtk.main_quit)
+        self.connect("key-press-event",self.key)
+        page=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10,border_width=17)
+        self.add(page)
+        style(self)
+        page.pack_start(title(t("Выполнить","Run", "运行")),False,False,0)
+        self.entry=Gtk.SearchEntry(placeholder_text=t("Программа, путь, команда или @плагин","App, path, command or @plugin", "应用、路径、命令或 @插件"))
+        self.entry.connect("search-changed",self.refresh)
+        self.entry.connect("activate",self.run)
+        page.pack_start(self.entry,False,False,0)
+        self.rows=Gtk.ListBox()
+        self.rows.connect("row-activated",lambda _,row:self.launch(row.obj))
+        scroll=Gtk.ScrolledWindow()
+        scroll.add(self.rows)
+        page.pack_start(scroll,True,True,0)
+        self.note=Gtk.Label(xalign=0,wrap=True,max_width_chars=54)
+        page.pack_start(self.note,False,False,0)
+        actions=Gtk.Box(spacing=6)
+        page.pack_start(actions,False,False,0)
+        for label,cb in [(t("Обзор…","Browse…", "浏览…"),self.browse),(t("Добавить плагин","Add plugin", "添加插件"),self.add_plugin),(t("Запустить","Run", "运行"),self.run)]:
+            btn=Gtk.Button(label=label)
+            btn.connect("clicked",cb)
+            actions.add(btn)
+        self.apps=None
+        if "--plugins" in sys.argv:self.entry.set_text("@")
+        self.refresh()
+        self.show_all()
+        self.entry.grab_focus()
+    def key(self,_,event):
+        if event.keyval==Gdk.KEY_Escape:self.destroy();return True
+        if event.keyval==Gdk.KEY_Down and self.entry.has_focus() and self.items:
+            self.rows.get_row_at_index(0).grab_focus()
+            return True
+    def picker(self,pattern=None):
+        box=Gtk.FileChooserNative.new("OPPC",self,Gtk.FileChooserAction.OPEN,None,None)
+        if pattern:
+            f=Gtk.FileFilter()
+            f.add_pattern(pattern)
+            box.add_filter(f)
+        path=box.get_filename() if box.run()==Gtk.ResponseType.ACCEPT else None
+        box.destroy()
+        return path
+    def browse(self,*_):
+        path=self.picker()
+        if path:self.entry.set_text(path)
+    def confirm(self,text):
+        dlg=Gtk.MessageDialog(transient_for=self,modal=True,buttons=Gtk.ButtonsType.OK_CANCEL,text=text)
+        dlg.set_default_response(Gtk.ResponseType.CANCEL)
+        result=dlg.run()==Gtk.ResponseType.OK
+        dlg.destroy()
+        return result
+    def add_plugin(self,*_):
+        path=self.picker("*.json")
+        if not path:return
+        try:
+            obj=plugins.parse(Path(path))
+            info=app(obj)
+            if self.confirm(f'@{obj["id"]}   →   {info.get_display_name()}\n{obj["application"]}'):
+                plugins.register(obj)
+                self.entry.set_text("@")
+                self.refresh()
+        except (ValueError,OSError,RecursionError) as e:self.note.set_text(error_text(e))
+    def delete(self,_,key):
+        if self.confirm(t("Удалить @","Remove @", "移除 @")+key+"?"):
+            plugins.remove(key)
+            self.refresh()
+    def refresh(self,*_):
+        q=self.entry.get_text().strip().casefold()
+        for row in self.rows.get_children():self.rows.remove(row)
+        self.items=[]
+        for key,obj in plugins.installed().items():
+            if q in ("@"+key+" "+obj["title"]).casefold():self.items.append(obj)
+        if q and not q.startswith("@"):
+            if self.apps is None:self.apps=[a for a in Gio.AppInfo.get_all() if a.should_show() and a.get_id()]
+            self.items.extend([a for a in self.apps if q in (a.get_display_name()+" "+a.get_id()).casefold()][:10])
+        elif not q:
+            for name in ["oppc-home","lad-system","lad-settings","oppc-updates","oppc-backgrounds"]:
+                try:self.items.append(Gio.DesktopAppInfo.new(name+".desktop"))
+                except (TypeError,GLib.Error):continue
+        for obj in self.items:
+            row=Gtk.ListBoxRow()
+            row.obj=obj
+            line=Gtk.Box(spacing=8,border_width=6)
+            if isinstance(obj,dict):
+                label="@"+obj["id"]+"    "+obj["title"]+"  ·  "+obj["application"]
+                icon=Gio.ThemedIcon.new("application-x-addon")
+                button=Gtk.Button.new_from_icon_name("edit-delete-symbolic",Gtk.IconSize.BUTTON)
+                button.connect("clicked",self.delete,obj["id"])
+                line.pack_end(button,False,False,0)
+            else:
+                label=obj.get_display_name()
+                icon=obj.get_icon() or Gio.ThemedIcon.new("application-x-executable")
+            line.add(Gtk.Image.new_from_gicon(icon,Gtk.IconSize.LARGE_TOOLBAR))
+            line.pack_start(Gtk.Label(label=label,xalign=0,ellipsize=3),True,True,0)
+            row.add(line)
+            self.rows.add(row)
+        self.note.set_text(t("Enter — запуск   ·   Esc — закрыть   ·   @ — плагины","Enter to run   ·   Esc to close   ·   @ for plugins", "Enter 运行   ·   Esc 关闭   ·   @ 插件"))
+        self.rows.show_all()
+    def launch(self,obj):
+        try:
+            if isinstance(obj,dict):obj=app(obj)
+            obj.launch([],Gdk.Display.get_default().get_app_launch_context())
+        except (ValueError,GLib.Error) as e:self.note.set_text(error_text(e));return
+        self.destroy()
+    def run(self,*_):
+        value=self.entry.get_text().strip()
+        if not value:return
+        try:
+            if value.startswith("@"):
+                obj=plugins.installed().get(value[1:])
+                if obj:return self.launch(obj)
+                raise ValueError(t("Нет такой команды.","Unknown command.", "未知命令。"))
+            path=Path(value).expanduser()
+            if path.exists():subprocess.Popen(["xdg-open",str(path.absolute())])
+            else:
+                import shutil
+                args=shlex.split(value)
+                if not args:return
+                if shutil.which(args[0]):subprocess.Popen(args,start_new_session=True)
+                else:
+                    self.refresh()
+                    if self.items:return self.launch(self.items[0])
+                    raise ValueError(t("Не найдено","Not found", "找不到项目"))
+        except (OSError,ValueError) as e:self.note.set_text(error_text(e));return
+        self.destroy()
+if __name__=="__main__":
+    window=Run()
+    Gtk.main()

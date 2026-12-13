@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Action
+Name=Scan with ClamAV
+Name[ru]=Проверить ClamAV
+Name[zh_CN]=使用 ClamAV 扫描
+Icon=oppc-security
+Profiles=local;
+[X-Action-Profile local]
+SelectionCount==1
+Exec=lad-settings --security %f

@@ -1,0 +1,13 @@
+#oppc, #oppc notebook, #oppc viewport {background:#0e1722;color:#ecf2fa;}
+#oppc button, #oppc entry, #oppc notebook header {background:#1b2b3d;color:#eef6ff;border:1px solid #33495f;border-radius:5px;box-shadow:none;text-shadow:none;}
+#oppc button {padding:6px 12px;}
+#oppc button:hover {background:#28435b;border-color:#528590;}
+#oppc entry {padding:6px 10px;}
+#oppc entry:focus {border-color:#5ac8bd;}
+#oppc treeview, #oppc list {background:#121f2e;color:#e5edf5;}
+#oppc treeview { -GtkTreeView-vertical-separator:6; }
+#oppc treeview header button {background:#203248;border:0;border-radius:0;color:#d4e5f6;padding:7px;}
+#oppc treeview:selected, #oppc row:selected {background:#185361;color:white;}
+#oppc row:hover {background:#233b50;}
+#oppc button:disabled {color:#738799;}
+#oppc progressbar progress {background:#61dacc;}

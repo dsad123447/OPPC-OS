@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=This PC
+Name[ru]=Этот компьютер
+Name[zh_CN]=此电脑
+Icon=oppc-home
+Exec=oppc-home
+Categories=System;

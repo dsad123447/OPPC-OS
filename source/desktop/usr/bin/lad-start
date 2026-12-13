@@ -1,0 +1,241 @@
+#!/usr/bin/python3
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+sys.path.insert(0, "/usr/lib/lad")
+from desktop_tools import desktop_shortcut, modify_panel, panel_pins
+
+PINS = Path(os.environ.get("XDG_CONFIG_HOME", Path.home()/".config"))/"lad"/"pins.json"
+DEFAULTS = ["oppc-updates.desktop", "oppc-home.desktop", "lad-settings.desktop", "oppc-apps.desktop", "firefox-esr.desktop", "thunar.desktop", "org.xfce.mousepad.desktop", "debian-xterm.desktop"]
+from oppc_i18n import t, error_text
+
+TOOLS = [
+    (t("Сеть","Network","网络"), "network-wired", ["nm-connection-editor"]),
+    (t("Звук","Sound","声音"), "audio-volume-high", ["pavucontrol"]),
+    (t("Процессы","Task Manager","任务管理器"), "utilities-system-monitor", ["oppc-tasks"]),
+    (t("Снимок","Screenshot","截图"), "camera-photo", ["xfce4-screenshooter"]),
+    (t("Блокировка","Lock","锁定"), "system-lock-screen", ["oppc-lock"]),
+    (t("Язык","Language","语言"), "preferences-desktop-locale", ["lad-language"]),
+    (t("Выключение","Shut Down","关机"), "system-shutdown", ["lad-action","poweroff"]),
+]
+if Path("/var/lib/lad/guest-enabled").exists() and not Path("/var/lib/lad/owner-ready").exists():
+    caption = t("Перезагрузите устройство для настройки профиля.","Restart to finish account setup.","重启设备以完成账户设置。")
+    TOOLS.insert(-1, (t("Профиль","Account","账户"), "system-users", ["zenity", "--info", "--text=" + caption]))
+
+class Start(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="org.lad.Start")
+        self.window = None
+
+    def do_activate(self):
+        if self.window:
+            self.window.close()
+            return
+        self.window = Gtk.ApplicationWindow(application=self, title=t("Пуск","Start","开始"))
+        self.window.set_decorated(False)
+        self.window.set_keep_above(True)
+        self.window.set_skip_taskbar_hint(True)
+        self.window.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        display = Gdk.Display.get_default()
+        pointer = display.get_default_seat().get_pointer().get_position()
+        monitor = display.get_monitor_at_point(pointer.x, pointer.y).get_workarea()
+        w, h = min(580, monitor.width-16), min(505, monitor.height-28)
+        self.window.set_default_size(w,h)
+        self.window.move(monitor.x + (monitor.width-w)//2, monitor.y+monitor.height-h-10)
+        self.window.connect("key-press-event", self.keypress)
+        self.window.connect("destroy", self.closed)
+        style = Gtk.CssProvider()
+        style.load_from_path("/usr/share/lad/start.css")
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),style,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        outer=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=9)
+        outer.set_border_width(18)
+        self.window.add(outer)
+        self.entry = Gtk.SearchEntry(placeholder_text=t("Поиск приложений","Search apps","搜索应用"))
+        outer.pack_start(self.entry,False,False,0)
+        self.entry.connect("search-changed",lambda *_: self.refresh())
+        self.entry.connect("activate",lambda *_: self.launch(self.rows[0]) if self.rows else None)
+        try:
+            ids = json.loads(PINS.read_text(encoding="utf8"))
+            self.pins = [i for i in ids if isinstance(i,str)] if isinstance(ids,list) else DEFAULTS.copy()
+        except (OSError,ValueError):
+            self.pins = DEFAULTS.copy()
+        self.apps = None
+        head=Gtk.Box(spacing=8)
+        for i,name in enumerate((t("Закреплённые","Pinned","已固定"),t("Все приложения","All apps","所有应用"))):
+            button=Gtk.Button.new_with_label(name)
+            button.connect("clicked",self.switch,i)
+            head.pack_start(button,False,False,0)
+        outer.pack_start(head,False,False,0)
+        self.mode=0
+        scroll=Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
+        self.list=Gtk.ListBox()
+        self.list.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.list.connect("row-activated",lambda _list,row:self.launch(row.app) if hasattr(row,"app") else None)
+        self.list.connect("button-press-event",self.context_at_pointer)
+        scroll.add(self.list)
+        outer.pack_start(scroll,True,True,0)
+        tools=Gtk.Box(spacing=4,homogeneous=True)
+        for title,icon,command in TOOLS:
+            b=Gtk.Button()
+            b.set_image(Gtk.Image.new_from_icon_name(icon,Gtk.IconSize.LARGE_TOOLBAR))
+            b.set_tooltip_text(title)
+            b.get_accessible().set_name(title)
+            b.connect("clicked",self.tool,command)
+            tools.pack_start(b,True,True,0)
+        outer.pack_start(tools,False,False,0)
+        self.refresh()
+        self.window.show_all()
+        self.entry.grab_focus()
+
+    def closed(self,*_):
+        self.window=None
+
+    def switch(self,_button,mode):
+        self.mode=mode
+        self.entry.set_text("")
+        self.refresh()
+
+    def refresh(self):
+        for child in self.list.get_children():
+            self.list.remove(child)
+        term=self.entry.get_text().casefold().strip()
+        if (term or self.mode) and self.apps is None:
+            self.apps = sorted((a for a in Gio.AppInfo.get_all() if a.get_id() and a.should_show()),key=lambda a:a.get_display_name().casefold())
+        self.rows = [a for a in self.apps or [] if term in (a.get_display_name()+" "+a.get_id()+" "+(a.get_description() or "")).casefold()]
+        if not term and self.mode==0:
+            by_id={}
+            for i in self.pins:
+                try: app=Gio.DesktopAppInfo.new(i)
+                except (TypeError,GLib.Error): continue
+                if app and app.should_show(): by_id[i]=app
+            self.rows=[by_id[i] for i in self.pins if i in by_id]
+        pins=set(self.pins)
+        for app in self.rows:
+            row=Gtk.ListBoxRow()
+            row.app=app
+            box=Gtk.Box(spacing=12)
+            box.set_border_width(4)
+            icon=app.get_icon() or Gio.ThemedIcon.new("application-x-executable")
+            box.pack_start(Gtk.Image.new_from_gicon(icon,Gtk.IconSize.LARGE_TOOLBAR),False,False,0)
+            label=Gtk.Label(label=app.get_display_name(),xalign=0)
+            label.set_ellipsize(Pango.EllipsizeMode.END)
+            box.pack_start(label,True,True,0)
+            pinned=app.get_id() in pins
+            pin=Gtk.Button.new_with_label("★" if pinned else "☆")
+            pin.set_tooltip_text(t("Открепить","Unpin","取消固定") if pinned else t("Закрепить","Pin","固定"))
+            pin.connect("clicked",self.toggle_pin,app.get_id())
+            box.pack_end(pin,False,False,0)
+            if isinstance(app, Gio.DesktopAppInfo) and app.get_filename():
+                more=Gtk.Button()
+                more.set_image(Gtk.Image.new_from_icon_name("view-more-symbolic",Gtk.IconSize.BUTTON))
+                more.set_tooltip_text(t("Ярлыки","Shortcuts","快捷方式"))
+                more.connect("clicked", self.shortcut_menu, app.get_filename())
+                row.connect("popup-menu", self.shortcut_menu, app.get_filename())
+                row.connect("button-press-event",self.context,app.get_filename())
+                box.pack_end(more,False,False,0)
+            row.add(box)
+            self.list.add(row)
+        if not self.rows:
+            msg=Gtk.Label(label=t("Ничего не найдено","No results","没有搜索结果") if term else t("Выберите приложения во вкладке «Все приложения»","Browse apps under All apps","请在“所有应用”中选择要固定的应用"))
+            self.list.add(msg)
+            msg.get_parent().set_activatable(False)
+        self.list.show_all()
+
+    def context_at_pointer(self,widget,event):
+        if event.button!=3:return False
+        # The list can receive the event instead of its windowless rows.
+        _,y=widget.get_pointer()
+        row=widget.get_row_at_y(y)
+        app=getattr(row,"app",None)
+        if isinstance(app,Gio.DesktopAppInfo) and app.get_filename():
+            return self.shortcut_menu(row,app.get_filename())
+        return False
+
+    def context(self,row,event,filename):
+        if event.button == 3:
+            self.shortcut_menu(row,filename)
+            return True
+        return False
+
+    def shortcut_menu(self, button, filename):
+        menu = Gtk.Menu()
+        launch=Gtk.MenuItem.new_with_label(t("Открыть","Open","打开"))
+        launch.connect("activate",lambda *_: self.launch(Gio.DesktopAppInfo.new_from_filename(filename)))
+        menu.append(launch)
+        exists = filename in panel_pins()
+        captions = (
+            t("Создать ярлык на рабочем столе","Add desktop shortcut","创建桌面快捷方式"),
+            t("Открепить от панели","Unpin from taskbar","从任务栏取消固定") if exists else
+            t("Закрепить на панели","Pin to taskbar","固定到任务栏"),
+        )
+        for caption, action in zip(captions, (desktop_shortcut, lambda path: modify_panel(path, remove=exists))):
+            item = Gtk.MenuItem.new_with_label(caption)
+            item.connect("activate", self.shortcut, action, filename)
+            menu.append(item)
+        menu.attach_to_widget(button, None)
+        menu.connect("selection-done", lambda *_: menu.destroy())
+        menu.show_all()
+        event=Gtk.get_current_event()
+        if event and event.type==Gdk.EventType.BUTTON_PRESS:
+            menu.popup_at_pointer(event)
+        else:
+            menu.popup_at_widget(button, Gdk.Gravity.SOUTH_EAST, Gdk.Gravity.NORTH_EAST, event)
+        return True
+
+    def shortcut(self,_item,action,filename):
+        try:
+            action(filename)
+        except FileExistsError:
+            self.error(t("Такой ярлык уже существует","Shortcut already exists","快捷方式已存在"))
+        except (OSError, subprocess.CalledProcessError) as error:
+            self.error(error_text(error))
+        else:
+            self.refresh()
+
+    def toggle_pin(self,_button,ident):
+        if ident in self.pins:self.pins.remove(ident)
+        else:self.pins.append(ident)
+        PINS.parent.mkdir(parents=True,exist_ok=True)
+        temp=PINS.with_suffix(".tmp")
+        temp.write_text(json.dumps(self.pins),encoding="utf8")
+        temp.replace(PINS)
+        self.refresh()
+
+    def launch(self,app):
+        try:
+            app.launch([],Gdk.Display.get_default().get_app_launch_context())
+        except GLib.Error as e:
+            self.error(e.message)
+            return
+        self.window.close()
+
+    def tool(self,_button,command):
+        try: subprocess.Popen(command,start_new_session=True)
+        except OSError as e:
+            self.error(str(e))
+            return
+        self.window.close()
+
+    def error(self,message):
+        dialog=Gtk.MessageDialog(transient_for=self.window,modal=True,message_type=Gtk.MessageType.ERROR,buttons=Gtk.ButtonsType.CLOSE,text=message)
+        dialog.run()
+        dialog.destroy()
+
+    def keypress(self,_widget,event):
+        if event.keyval==Gdk.KEY_Escape:
+            self.window.close()
+            return True
+        if event.keyval==Gdk.KEY_Down and self.entry.has_focus() and self.rows:
+            self.list.get_row_at_index(0).grab_focus()
+            return True
+        return False
+
+if __name__ == "__main__":
+    sys.exit(Start().run(sys.argv))

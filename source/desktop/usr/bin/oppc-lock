@@ -1,0 +1,6 @@
+#!/bin/sh
+. /usr/lib/lad/i18n.sh
+if [ "$(sed -n '1p' /etc/oppc-profile 2>/dev/null)" = "$(id -un)" ] && [ "$(sed -n '3p' /etc/oppc-profile)" = limited ]; then
+    exec zenity --info --text="$(tr_ui 'У профиля нет пароля. Блокировка недоступна.' 'This profile has no password and cannot be locked.' '此账户没有密码，无法锁定屏幕。')"
+fi
+exec xsecurelock

@@ -1,0 +1,191 @@
+#!/usr/bin/python3
+import base64,tempfile,threading
+import gi,os,subprocess as sp,sys,hashlib,shutil
+from pathlib import Path
+gi.require_version("Gtk","3.0")
+from gi.repository import Gtk,GLib
+sys.path.insert(0,"/usr/lib/lad")
+import lan
+from desktop_tools import save,STATE
+from oppc_i18n import t, error_text
+def read(*cmd):return sp.check_output(cmd,text=True,stderr=sp.DEVNULL,timeout=20).strip()
+def version():return read("dpkg-query","-W","-f=${Version}","lad-desktop")
+def inspect(path,current):
+    if not path.is_file() or path.suffix!=".deb" or path.stat().st_size>64*2**20:
+        raise ValueError(t("Выберите пакет OPPC .deb до 64 МиБ.","Choose an OPPC .deb under 64 MiB.", "请选择不超过 64 MiB 的 OPPC .deb 软件包。"))
+    def field(name):return read("dpkg-deb","-f",str(path),name)
+    if field("Package")!="lad-desktop" or field("Architecture") not in ("all",read("dpkg","--print-architecture")):
+        raise ValueError(t("Это не обновление OPPC для этого устройства.","Not an OPPC update for this device.", "此 OPPC 更新不适用于本设备。"))
+    new=field("Version")
+    if sp.call(["dpkg","--compare-versions",new,"gt",current])!=0:
+        raise ValueError(t("Эта или более новая версия уже установлена.","Already installed or newer.", "已安装相同或更新的版本。"))
+    if shutil.disk_usage("/").free<128*2**20+int(field("Installed-Size") or 0)*1024:
+        raise ValueError(t("Недостаточно места.","Not enough free space.", "可用空间不足。"))
+    with path.open("rb") as f:digest=hashlib.file_digest(f,"sha256").hexdigest()
+    return new,digest
+
+class Center(Gtk.Window):
+    def __init__(self):
+        super().__init__(title=t("Центр обновлений OPPC","OPPC Update Center", "OPPC 更新中心"))
+        self.set_border_width(24)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.connect("destroy",lambda *_:Gtk.main_quit())
+        box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12)
+        self.tmp=None
+        self.set_default_size(565,540)
+        outer=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8)
+        self.add(outer)
+        scroll=Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
+        outer.pack_start(scroll,True,True,0)
+        scroll.add(box)
+        self.status=Gtk.Label(wrap=True,xalign=0,max_width_chars=58,selectable=True)
+        outer.pack_start(self.status,False,False,0)
+        self.buttons=[]
+        self.title=Gtk.Label(xalign=0)
+        box.add(self.title)
+        self.refresh()
+        def info(text):
+            label=Gtk.Label(label=text,wrap=True,max_width_chars=58,xalign=0,selectable=True)
+            box.add(label)
+            return label
+        def button(label,fn):
+            w=Gtk.Button(label=label)
+            w.connect("clicked",lambda *_:fn())
+            self.buttons.append(w)
+            box.add(w)
+        info(t("Сервер обновлений на ПК • IPv4","Update server on PC • IPv4", "电脑上的更新服务器 • IPv4"))
+        self.host=Gtk.Entry()
+        try:value=(STATE/"server").read_text().strip()
+        except OSError:value=lan.DEFAULT
+        self.host.set_text(value)
+        self.host.set_placeholder_text(t("Адрес сервера","Server address", "服务器地址"))
+        box.add(self.host)
+        self.buttons.append(self.host)
+        self.ip=info("")
+        self.host.connect("changed",self.identify)
+        self.identify()
+        button(t("Проверить обновления OPPC по сети","Check for OPPC updates over LAN", "通过局域网检查 OPPC 更新"),self.check)
+        for key,label in [("auto-check",t("Проверять через 90 секунд после входа","Check 90 seconds after login", "登录 90 秒后检查更新")),
+                          ("share-activity",t("Добровольно участвовать в счётчике активности","Opt in to the activity counter", "自愿参与活跃用户统计"))]:
+            w=Gtk.CheckButton(label=label)
+            w.set_active((STATE/key).exists())
+            w.connect("toggled",self.option,key)
+            self.buttons.append(w)
+            box.add(w)
+        if not all((lan.TRUST/x).is_file() for x in ("release.pem","tls.sha256")):
+            for w in self.buttons:w.set_sensitive(False)
+            self.buttons.clear()
+            info(t("Сервер не привязан. Используйте локальный пакет или установите ключи доверенного сервера в /etc/oppc/updates.","No paired server. Use a local package or provision server keys in /etc/oppc/updates.", "尚未配对服务器。请使用本地软件包，或将受信任服务器的密钥放入 /etc/oppc/updates。"))
+        info(t("При согласии после проверки этот ПК получит случайный код профиля на день UTC. ПК видит IP. Счётчик хранит коды в памяти до полуночи UTC или остановки. Отключение прекращает отправку.",
+               "If enabled, a successful check sends a random daily profile code to this PC. It sees your IP. Codes stay in memory until UTC midnight or shutdown. Uncheck to stop sending.", "启用后，每次成功检查更新时，服务器都会收到一个每天按 UTC 时间更换的随机用户代码。服务器可见设备 IP。代码仅保存在内存中，直到 UTC 午夜或服务器关闭。取消勾选即可停止发送。"))
+        box.add(Gtk.Separator())
+        info(t("Для обновления рабочего стола выберите файл OPPC с флешки или из загрузок. Перезапись карты не нужна.","Choose an OPPC desktop update from USB or Downloads. The card stays intact.", "从 U 盘或下载目录选择 OPPC 桌面更新包，无需重写存储卡。"))
+        button(t("Выбрать обновление OPPC…","Choose OPPC update…", "选择 OPPC 更新包…"),self.choose)
+        box.add(Gtk.Separator())
+        info(t("Debian и Armbian • Нужен интернет. Перед подтверждением проверьте список пакетов в терминале.","Debian and Armbian • Requires internet. Review the proposed changes in the terminal.", "Debian 和 Armbian • 需要联网。确认前请在终端查看软件包变更列表。"))
+        button(t("Проверить обновления системы","Check system updates", "检查系统更新"),lambda:self.start("check"))
+        button(t("Обновить пакеты системы…","Upgrade system packages…", "升级系统软件包…"),lambda:self.start("upgrade"))
+
+        self.show_all()
+    def identify(self,*_):
+        self.ip.set_text(t("IP платы для доступа на ПК   ","Board IP for PC access   ", "在电脑上允许访问所需的开发板 IP   ")+lan.local_ip(self.host.get_text().strip()))
+    def remember(self):
+        host=lan.address(self.host.get_text().strip())
+        save(STATE/"server",host)
+        return host
+    def option(self,w,key):
+        try:
+            if w.get_active():
+                self.remember()
+                save(STATE/key,"1")
+            else:
+                (STATE/key).unlink(missing_ok=True)
+                if key=="share-activity":(STATE/"daily-token").unlink(missing_ok=True)
+            self.status.set_text(t("Настройки сохранены","Settings saved", "已保存设置"))
+        except (OSError,ValueError) as e:
+            w.handler_block_by_func(self.option)
+            w.set_active((STATE/key).exists())
+            w.handler_unblock_by_func(self.option)
+            self.status.set_text(error_text(e))
+    def finish(self,message):
+        if self.tmp:self.tmp.cleanup();self.tmp=None
+        for w in self.buttons:w.set_sensitive(True)
+        self.status.set_text(message)
+    def worker(self,job,callback):
+        def run():
+            try:GLib.idle_add(callback,job())
+            except Exception as e:
+                GLib.idle_add(self.finish,t("Ошибка обновления. Проверьте сервер и доступ платы. ","Check the server and board access. ", "更新失败。请检查服务器和开发板的访问权限。 ")+error_text(e))
+        for w in self.buttons:w.set_sensitive(False)
+        threading.Thread(target=run,daemon=True).start()
+    def check(self):
+        try:host=self.remember()
+        except (OSError,ValueError) as e:self.finish(error_text(e));return
+        self.status.set_text(t("Проверяем подпись выпуска…","Checking release signature…", "正在验证版本签名…"))
+        def job():
+            m,raw=lan.check(host,self.current)
+            lan.report(host,STATE)
+            return host,m,raw
+        self.worker(job,self.offer)
+    def offer(self,result):
+        host,m,raw=result
+        if not m:
+            self.finish(t("Установлена актуальная версия OPPC.","OPPC is up to date.", "OPPC 已是最新版本。"))
+            return
+        dialog=Gtk.MessageDialog(transient_for=self,modal=True,buttons=Gtk.ButtonsType.CANCEL,text="OPPC   "+self.current+" → "+m["version"])
+        dialog.format_secondary_text(m["notes"]+"\n\n"+str((m["size"]+1023)//1024)+" KiB")
+        dialog.add_button(t("Скачать и установить","Download and install", "下载并安装"),Gtk.ResponseType.OK)
+        ok=dialog.run()==Gtk.ResponseType.OK
+        dialog.destroy()
+        if not ok:self.finish(t("Отменено","Cancelled", "已取消"));return
+        self.status.set_text(t("Загрузка и проверка…","Downloading and verifying…", "正在下载并验证…"))
+        def job():
+            self.tmp=tempfile.TemporaryDirectory()
+            path=Path(self.tmp.name)/"oppc.deb"
+            lan.download(host,raw,path)
+            new,digest=inspect(path,self.current)
+            if new!=m["version"]:raise ValueError("Version mismatch")
+            return "lan-update",str(path),digest,base64.b64encode(raw).decode("ascii")
+        self.worker(job,lambda args:self.start(*args))
+    def refresh(self):
+        self.current=version()
+        self.title.set_markup("<big><b>OPPC OS   "+GLib.markup_escape_text(self.current)+"</b></big>")
+    def choose(self):
+        picker=Gtk.FileChooserNative.new("OPPC · .deb",self,Gtk.FileChooserAction.OPEN,None,None)
+        filt=Gtk.FileFilter()
+        filt.add_pattern("*.deb")
+        picker.add_filter(filt)
+        path=picker.get_filename() if picker.run()==Gtk.ResponseType.ACCEPT else None
+        picker.destroy()
+        if not path:return
+        try:new,digest=inspect(Path(path),self.current)
+        except (OSError,ValueError,sp.SubprocessError) as e:
+            self.status.set_text(error_text(e));return
+        dialog=Gtk.MessageDialog(transient_for=self,modal=True,buttons=Gtk.ButtonsType.CANCEL,text=f"OPPC   {self.current} → {new}")
+        dialog.format_secondary_text(t("Сверьте SHA-256 с опубликованным автором. Продолжайте только для доверенного файла.","Compare SHA-256 with the publisher's value. Only use trusted files.", "请与发布者提供的 SHA-256 校验值核对。仅在信任此文件时继续。")+"\n\n"+digest[:32]+"\n"+digest[32:])
+        dialog.add_button(t("Продолжить","Continue", "继续"),Gtk.ResponseType.OK)
+        ok=dialog.run()==Gtk.ResponseType.OK
+        dialog.destroy()
+        if ok:self.start("desktop-update",path,digest)
+    def start(self,*args):
+        try:self.proc=sp.Popen(["oppc-admin",*args])
+        except OSError as e:self.finish(error_text(e));return
+        for b in self.buttons:b.set_sensitive(False)
+        self.status.set_text(t("Следуйте подсказкам терминала.","Follow the terminal prompts.", "请按照终端提示操作。"))
+        self.action=args[0]
+        GLib.timeout_add(800,self.done)
+    def done(self):
+        result=self.proc.poll()
+        if result is None:return True
+        self.finish("")
+        previous=self.current
+        self.refresh()
+        if result or (self.action in ("desktop-update","lan-update") and previous==self.current):
+            self.status.set_text(t("Изменения не подтверждены. Проверьте сообщения APT.","Changes not confirmed. Check APT output.", "无法确认更改。请检查 APT 输出。"))
+        else:self.status.set_text(t("Готово. После установки обновлений перезагрузите устройство.","Done. Restart after installing updates.", "操作完成。安装更新后请重启设备。"))
+        return False
+
+if __name__=="__main__":
+    center=Center()
+    Gtk.main()

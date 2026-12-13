@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Action
+Name=Set as wallpaper
+Name[ru]=Сделать фоном рабочего стола
+Name[zh_CN]=设为桌面壁纸
+Icon=oppc-backgrounds
+Profiles=local;
+[X-Action-Profile local]
+SelectionCount==1
+MimeTypes=image/*;
+Exec=pcmanfm --profile=lad --wallpaper-mode=crop --set-wallpaper %f

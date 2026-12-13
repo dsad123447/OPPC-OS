@@ -1,0 +1,52 @@
+#!/usr/bin/python3
+import os,sys
+import xml.etree.ElementTree as ET
+
+ns = "http://openbox.org/3.4/rc"
+ET.register_namespace("", ns)
+def tag(name):
+    return "{"+ns+"}"+name
+
+root=ET.parse("/etc/xdg/openbox/rc.xml")
+keyboard=root.find(tag("keyboard"))
+bindings={
+    "C-Escape": ("Execute","lad-start"),
+    "W-space": ("Execute","lad-start"),
+    "W-i": ("Execute","lad-settings"),
+    "W-r": ("Execute","oppc-run"),
+    "W-Down": ("Unmaximize",None),
+    "W-e": ("Execute","oppc-home"),
+    "W-b": ("Execute","firefox-esr"),
+    "W-d": ("Execute","lad-action desktop"),
+    "W-l": ("Execute","oppc-lock"),
+    "W-Left": ("Execute","lad-action left"),
+    "W-Right": ("Execute","lad-action right"),
+    "W-Up": ("ToggleMaximize",None),
+    "C-S-Escape": ("Execute","oppc-tasks"),
+    "Print": ("Execute","xfce4-screenshooter -r"),
+    "XF86AudioMute": ("Execute","pactl set-sink-mute @DEFAULT_SINK@ toggle"),
+    "XF86AudioLowerVolume": ("Execute","pactl set-sink-volume @DEFAULT_SINK@ -5%"),
+    "XF86AudioRaiseVolume": ("Execute","pactl set-sink-volume @DEFAULT_SINK@ +5%"),
+}
+for el in list(keyboard):
+    if el.get("key","").lower() in {key.lower() for key in bindings}:keyboard.remove(el)
+for key,(act,cmd) in bindings.items():
+    node=ET.SubElement(keyboard,tag("keybind"),key=key)
+    actnode=ET.SubElement(node,tag("action"),name=act)
+    if cmd:ET.SubElement(actnode,tag("command")).text=cmd
+menu=root.find(tag("menu"))
+for f in menu.findall(tag("file")):menu.remove(f)
+lang=os.environ.get("LANG","ru").split("_")[0]
+name={"en":"menu-en.xml","zh":"menu-zh.xml"}.get(lang,"menu.xml")
+ET.SubElement(menu,tag("file")).text="/usr/share/lad/"+name
+# PCManFM owns icon and blank-space actions. Do not steal its right-button press.
+for context in root.findall("./"+tag("mouse")+"/"+tag("context")):
+    if context.get("name")=="Desktop":
+        for binding in list(context):
+            if binding.get("button")=="Right":context.remove(binding)
+# A keyboard alternative is useful when pointer input is unavailable.
+shortcut=ET.SubElement(keyboard,tag("keybind"),key="W-x")
+ET.SubElement(ET.SubElement(shortcut,tag("action"),name="ShowMenu"),tag("menu")).text="root-menu"
+root.find(tag("theme")).find(tag("name")).text="Lad"
+root.find(tag("desktops")).find(tag("number")).text="2"
+root.write(sys.argv[1],encoding="UTF-8",xml_declaration=True)

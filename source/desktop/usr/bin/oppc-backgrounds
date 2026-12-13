@@ -1,0 +1,39 @@
+#!/usr/bin/python3
+import gi,subprocess,sys,os
+sys.path.insert(0,"/usr/lib/lad")
+from pathlib import Path
+gi.require_version("Gtk","3.0")
+from gi.repository import Gtk,GdkPixbuf,GLib
+from oppc_i18n import t
+from visual import style,title
+root=Path("/usr/share/lad")
+w=Gtk.Window(title=t("OPPC · Обои","OPPC · Wallpapers","OPPC · 壁纸"))
+w.set_position(Gtk.WindowPosition.CENTER)
+w.set_default_size(710,424)
+w.connect("destroy",Gtk.main_quit)
+view=Gtk.ScrolledWindow()
+style(w)
+box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=4,border_width=16)
+box.pack_start(title(t("Галерея обоев","Wallpaper gallery","壁纸库")),False,False,0)
+box.pack_start(view,True,True,0)
+w.add(box)
+pane=Gtk.FlowBox(max_children_per_line=3,min_children_per_line=1,selection_mode=Gtk.SelectionMode.NONE,border_width=0)
+view.add(pane)
+def apply(button,path):
+    if subprocess.call(["pcmanfm","--profile=lad","--wallpaper-mode=crop","--set-wallpaper",str(path)]):
+        button.set_label(t("Ошибка","Error","错误"))
+names={"coast":t("Побережье","Coast","海岸"),"aurora":t("Сияние","Aurora","极光"),
+    "Ember":t("Угли","Ember","余烬"),"Fjord":t("Фьорд","Fjord","峡湾"),
+    "Iris":t("Ирис","Iris","鸢尾"),"Slate":t("Сланец","Slate","板岩")}
+for path in [root/"coast.png",root/"aurora.svg",*sorted((root/"backgrounds").glob("*.svg"))]:
+    btn=Gtk.Button(label=names.get(path.stem,path.stem.title()))
+    try:
+        pix=GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path),184,103,True)
+        btn.set_image(Gtk.Image.new_from_pixbuf(pix))
+        btn.set_image_position(Gtk.PositionType.TOP)
+        btn.set_always_show_image(True)
+    except GLib.Error:pass
+    btn.connect("clicked",apply,path)
+    pane.add(btn)
+w.show_all()
+Gtk.main()

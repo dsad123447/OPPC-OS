@@ -1,0 +1,14 @@
+#!/usr/bin/python3
+import sys,subprocess as sp
+sys.path.insert(0,"/usr/lib/lad")
+import lan
+from oppc_i18n import t
+from desktop_tools import STATE
+if (STATE/"auto-check").exists():
+    try:
+        host=(STATE/"server").read_text().strip()
+        current=sp.check_output(["dpkg-query","-W","-f=${Version}","lad-desktop"],text=True).strip()
+        m,_=lan.check(host,current)
+        lan.report(host,STATE)
+        if m:sp.run(["notify-send","OPPC OS "+m["version"],"Win+I → "+t("Обновления","Updates","更新")],timeout=10)
+    except Exception:pass

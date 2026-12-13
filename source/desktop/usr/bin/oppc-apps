@@ -1,0 +1,11 @@
+#!/bin/bash
+. /usr/lib/lad/i18n.sh
+set -eu
+choice=$(zenity --list --title="$(tr_ui 'OPPC · Программы' 'OPPC · Applications' 'OPPC · 应用')" --column=ID --column="$(tr_ui 'Действия' Actions '操作')" --hide-column=1 --print-column=1 install "$(tr_ui 'Установить .deb' 'Install .deb' '安装 .deb 软件包')" update "$(tr_ui 'Обновить список пакетов' 'Refresh package lists' '刷新软件包列表')" remove "$(tr_ui 'Установленные пакеты' 'Installed packages' '已安装的软件包')" repair "$(tr_ui 'Исправить зависимости' 'Repair dependencies' '修复依赖关系')") || exit 0
+case "$choice" in
+    install) exec oppc-deb;;
+    update|repair) exec oppc-admin "$choice";;
+    remove)
+        pkg=$(dpkg-query -W -f='${db:Status-Abbrev}\t${binary:Package}\t${Version}\n' | awk -F'\t' '/^ii/{print $2; print $3}' | zenity --list --width=680 --height=470 --title='OPPC' --column="$(tr_ui 'Пакет' Package '软件包')" --column="$(tr_ui 'Версия' Version '版本')" --ok-label="$(tr_ui 'Удалить…' 'Remove…' '卸载…')") || exit 0
+        zenity --question --no-markup --text="$(tr_ui "Удалить $pkg?" "Remove $pkg?" "卸载 $pkg 吗？")" && exec oppc-admin remove "$pkg";;
+esac

@@ -1,0 +1,34 @@
+#!/bin/bash
+. /usr/lib/lad/i18n.sh
+set -u
+
+report=$(mktemp)
+trap 'rm -f "$report"' EXIT
+(
+export LC_ALL=C
+echo "OPPC OS 2.5 · $(date -u)"
+uname -srmo
+systemd-analyze time
+systemd-analyze blame | head -10
+free -m
+swapon --show
+zramctl
+df -h /
+cat /proc/pressure/{cpu,memory,io}
+ps -eo comm,rss,pcpu --sort=-rss | head -16
+for f in /sys/class/thermal/thermal_zone*/{type,temp} /sys/devices/system/cpu/cpu0/cpufreq/scaling_{governor,cur_freq,max_freq}; do
+  [[ -f $f ]] && echo "$f $(cat "$f")"
+done
+ls -l /dev/dri /dev/video*
+lsmod | grep -Ei 'lima|sun|cedrus|drm'
+timeout 10 glxinfo -B
+xrandr --current
+v4l2-ctl --list-devices
+mpv --hwdec=help
+cat "$HOME/.config/lad/mpv-stats" 2>/dev/null
+systemctl --failed --no-pager
+vmstat 1 4
+) >"$report" 2>&1
+zenity --text-info --title="$(tr_ui 'OPPC · Диагностика' 'OPPC · Diagnostics' 'OPPC · 诊断')" --width=800 --height=520 --filename="$report" --ok-label="$(tr_ui 'Сохранить' Save '保存')" || exit 0
+dest=$(zenity --file-selection --save --confirm-overwrite --filename="$HOME/OPPC-report.txt") || exit 0
+cp -- "$report" "$dest"

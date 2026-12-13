@@ -1,0 +1,28 @@
+#!/bin/bash
+set -eu
+. /usr/lib/lad/i18n.sh
+if ! id -nG | tr ' ' '\n' | grep -qx sudo; then
+ zenity --info --title=OPPC --text="$(tr_ui 'Войдите под локальным администратором OPPC.' 'Please sign in as the local OPPC administrator.' '请使用 OPPC 本地管理员账户登录。')"
+ exit 1
+fi
+case "$1" in
+    language) set -- /usr/lib/lad/set-language "$2";;
+    governor) set -- /usr/local/sbin/oppc-governor "$2";;
+    swap) set -- /usr/local/sbin/oppc-swap "$2";;
+    install) [[ "$2" = /*.deb && -f "$2" ]] || exit 2; set -- apt --no-remove install "$2";;
+    remove) [[ "$2" =~ ^[a-z0-9][a-z0-9.+:-]+$ ]] || exit 2; set -- apt remove "$2";;
+    repair) set -- apt --fix-broken install;;
+    lan-update) set -- /usr/lib/lad/apply-update "$2" "$3" "$4";;
+    desktop-update) set -- /usr/lib/lad/apply-update "$2" "$3";;
+    check) set -- /bin/sh -ec 'apt update && apt list --upgradable';;
+    upgrade) set -- /bin/sh -ec 'apt update && apt --no-remove upgrade';;
+    update) set -- apt update;;
+    *) exit 2;;
+esac
+exec xterm -u8 -T "OPPC · $1" -geometry 88x25 -bg '#121927' -fg white -e bash -c '
+. /usr/lib/lad/i18n.sh
+echo "$(tr_ui "Пароль при вводе скрыт" "Password input is hidden" "输入密码时不会显示字符")"
+sudo -- "$@"; code=$?
+if ((code)); then echo "$(tr_ui Ошибка Error 错误) $code"; else echo "$(tr_ui Готово Done 完成)"; fi
+read -rp "$(tr_ui "Нажмите Enter…" "Press Enter…" "按 Enter 键…")"
+exit "$code"' oppc "$@"

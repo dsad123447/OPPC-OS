@@ -1,0 +1,157 @@
+#!/usr/bin/python3
+import gi,os,sys,subprocess
+gi.require_version("Gtk","3.0")
+gi.require_version("Gdk","3.0")
+from gi.repository import Gtk,GLib,Gdk,GdkPixbuf
+sys.path.insert(0,"/usr/lib/lad")
+from visual import style,title as heading
+from processes import Samples,close_process,temperatures
+from oppc_i18n import t, error_text
+STATES={
+    "R":t("Работает","Running","运行中"),
+    "S":t("Ожидание","Sleeping","睡眠中"),
+    "D":t("Ввод-вывод","I/O wait","等待 I/O"),
+    "T":t("Остановлен","Stopped","已停止"),
+    "t":t("Отладка","Tracing","调试中"),
+    "Z":t("Зомби","Zombie","僵尸"),
+    "X":t("Завершён","Dead","已结束"),
+    "I":t("Простой","Idle","空闲"),
+}
+SWAP=t("Подкачка","Swap","交换空间")
+CPU=t("ЦП","CPU","处理器")
+RAM=t("ОЗУ","RAM","内存")
+class Manager(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="org.oppc.Tasks")
+        self.win=None
+        self.timer=0
+    def do_activate(self):
+        if self.win:
+            self.win.present()
+            return
+        self.win=Gtk.ApplicationWindow(application=self,title=t("Диспетчер задач OPPC","OPPC Task Manager", "OPPC 任务管理器"))
+        self.win.set_default_size(756,542)
+        style(self.win)
+        self.win.set_position(Gtk.WindowPosition.CENTER)
+        self.win.connect("destroy",self.stop)
+        self.samples=Samples()
+        self.last={}
+        self.rows={}
+        box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10,border_width=16)
+        self.win.add(box)
+        box.pack_start(heading(t("Диспетчер задач","Task Manager", "任务管理器")),False,False,0)
+        self.stats=Gtk.Label(xalign=0)
+        box.pack_start(self.stats,False,False,0)
+        self.graph=Gtk.Image()
+        box.pack_start(self.graph,False,False,0)
+        tools=Gtk.Box(spacing=8)
+        box.pack_start(tools,False,False,0)
+        self.search=Gtk.SearchEntry(placeholder_text=t("Процесс или PID","Process or PID", "进程名称或 PID"))
+        tools.pack_start(self.search,True,True,0)
+        self.mine=Gtk.CheckButton(label=t("Мои","Mine", "我的进程"))
+        tools.add(self.mine)
+        self.rate=Gtk.ComboBoxText()
+        for sec,title in [(n,str(n)+t(" с"," s"," 秒")) for n in (2,5,10)]+[(0,t("Пауза","Pause", "暂停"))]:
+            self.rate.append(str(sec),title)
+        self.rate.set_active(1)
+        tools.add(self.rate)
+        self.store=Gtk.ListStore(str,int,float,float,str,int,str)
+        filt=self.store.filter_new()
+        filt.set_visible_func(self.visible)
+        self.search.connect("search-changed",lambda *_:filt.refilter())
+        self.mine.connect("toggled",lambda *_:filt.refilter())
+        self.sort=Gtk.TreeModelSort(model=filt)
+        self.sort.set_sort_column_id(3,Gtk.SortType.DESCENDING)
+        self.tree=Gtk.TreeView(model=self.sort)
+        for i,title in enumerate([t("Процесс","Process", "进程"),"PID",CPU+" %",RAM+" MiB",t("Статус","State", "状态")]):
+            cell=Gtk.CellRendererText()
+            col=Gtk.TreeViewColumn(title,cell,text=i)
+            if i in (2,3):
+                cell.set_property("xalign",1.0)
+                col.set_cell_data_func(cell,lambda c,renderer,m,it,index:renderer.set_property("text",f"{m.get_value(it,index):.1f}"),i)
+            col.set_sort_column_id(i)
+            col.set_resizable(True)
+            col.set_expand(i==0)
+            col.set_min_width([176,68,85,105,65][i])
+            self.tree.append_column(col)
+        scroll=Gtk.ScrolledWindow()
+        scroll.add(self.tree)
+        box.pack_start(scroll,True,True,0)
+        footer=Gtk.Box(spacing=8)
+        box.pack_start(footer,False,False,0)
+        self.detail=Gtk.Label(xalign=0)
+        footer.pack_start(self.detail,True,True,0)
+        for title,fn in [(t("Обновить","Refresh", "刷新"),self.refresh),(t("Подробнее","Details", "详细信息"),lambda:subprocess.Popen(["xfce4-taskmanager"])),(t("Завершить…","End task…", "结束任务…"),self.end)]:
+            btn=Gtk.Button(label=title)
+            btn.connect("clicked",lambda _,action=fn:action())
+            footer.add(btn)
+        self.rate.connect("changed",self.schedule)
+        self.win.show_all()
+        self.refresh()
+        self.schedule()
+    def visible(self,model,it,*_):
+        q=self.search.get_text().strip().casefold()
+        return (not self.mine.get_active() or model[it][5]==os.getuid()) and (q in model[it][0].casefold() or q in str(model[it][1]))
+    def schedule(self,*_):
+        if self.timer:GLib.source_remove(self.timer)
+        secs=int(self.rate.get_active_id())
+        self.timer=GLib.timeout_add_seconds(secs,self.tick) if secs else 0
+    def stop(self,*_):
+        if self.timer:GLib.source_remove(self.timer)
+        self.timer=0
+        self.win=None
+    def tick(self):
+        if self.win.get_mapped() and not (self.win.get_window().get_state()&Gdk.WindowState.ICONIFIED):self.refresh()
+        return True
+    def refresh(self):
+        stale=set(self.rows)
+        for key,data in self.samples.collect():
+            data=(*data[:4],STATES.get(data[4],data[4]),data[5])
+            stale.discard(key)
+            if key not in self.rows:self.rows[key]=self.store.append((*data,str(key[1])))
+            elif self.last.get(key)!=data:
+                it=self.rows[key]
+                changed={i:x for i,x in enumerate(data) if self.last[key][i]!=x}
+                if changed:self.store.set(it,changed)
+            self.last[key]=data
+        for key in stale:
+            self.store.remove(self.rows.pop(key))
+            self.last.pop(key,None)
+        mem=self.samples.mem
+        cpu,ram=self.samples.series[-1]
+        temp=next(temperatures(),None)
+        sensor=f"   ·   {temp[1]:.1f} °C" if temp else ""
+        self.stats.set_markup(f'<b><span foreground="#48b7a9">{CPU}   {cpu:.0f}%</span>       <span foreground="#968cec">{RAM}   {ram:.0f}%</span></b>      {(mem["MemTotal"]-mem["MemAvailable"])//2**20} / {mem["MemTotal"]//2**20} MiB   ·   {SWAP} {(mem["SwapTotal"]-mem["SwapFree"])//2**20} MiB'+sensor)
+        self.detail.set_text(t("Процессов","Processes", "进程数")+f"  {len(self.sort)}")
+        self.draw_graph()
+    def draw_graph(self):
+        width=max(280,min(1280,self.win.get_size()[0]-40))
+        svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="72"><rect width="100%" height="100%" rx="5" fill="#121e2c"/>'
+        for y in (18,36,54):svg+=f'<path d="M0 {y}h{width}" stroke="#273647"/>'
+        for i,color in enumerate(("#63e0cd","#ada2ff")):
+            points=" ".join(f"{width-6-j*(width-12)/39:.1f},{67-p[i]*.62:.1f}" for j,p in enumerate(reversed(self.samples.series)))
+            svg+=f'<polyline points="{points}" stroke="{color}" stroke-width="2" fill="none"/><circle cx="{width-6}" cy="{67-self.samples.series[-1][i]*.62}" r="3" fill="{color}"/>'
+        try:
+            loader=GdkPixbuf.PixbufLoader.new_with_type("svg")
+            loader.write((svg+"</svg>").encode())
+            loader.close()
+            self.graph.set_from_pixbuf(loader.get_pixbuf())
+        except GLib.Error:self.graph.hide()
+    def end(self):
+        model,it=self.tree.get_selection().get_selected()
+        if it is None:
+            self.detail.set_text(t("Выберите процесс","Select a process", "请选择进程"));return
+        key=(model[it][1],int(model[it][6]))
+        ask=Gtk.MessageDialog(transient_for=self.win,modal=True,buttons=Gtk.ButtonsType.OK_CANCEL,
+            text=t("Завершить ","End ", "是否结束 ")+model[it][0]+f" ({key[0]})?")
+        ask.format_secondary_text(t("Несохранённые данные могут быть потеряны.","You may lose unsaved changes.", "未保存的更改可能会丢失。"))
+        ask.set_default_response(Gtk.ResponseType.CANCEL)
+        ok=ask.run()==Gtk.ResponseType.OK
+        ask.destroy()
+        if ok:
+            try:close_process(key)
+            except (OSError,ValueError,AttributeError) as e:
+                msg=Gtk.MessageDialog(transient_for=self.win,modal=True,buttons=Gtk.ButtonsType.CLOSE,text=error_text(e))
+                msg.run();msg.destroy()
+            GLib.timeout_add(450,self.refresh)
+if __name__=="__main__":sys.exit(Manager().run(sys.argv))

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Name[ru]=Параметры
+Name[zh_CN]=设置
+Exec=lad-settings
+Icon=oppc-settings
+Terminal=false
+Categories=Settings;

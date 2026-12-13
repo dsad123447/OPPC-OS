@@ -1,0 +1,131 @@
+#!/usr/bin/python3
+"""Install managed shortcuts and actions once. Never replace user files."""
+from pathlib import Path
+import hashlib,os,re,subprocess
+from desktop_tools import CONFIG,STATE,desktop_shortcut,save,write_panel
+
+def setup_files():
+    profile=CONFIG/"pcmanfm"/"lad"/"desktop-items-0.conf"
+    if not profile.exists():
+        save(profile,"[*]\nwallpaper_mode=crop\nwallpaper=/usr/share/lad/aurora.svg\nshow_documents=0\nshow_wm_menu=0\n")
+    fm=CONFIG/"libfm"/"libfm.conf"
+    if not fm.exists():
+        save(fm,"[config]\nsingle_click=1\nauto_selection_delay=0\nuse_trash=1\nthumbnail_local=1\nthumbnail_max=1024\nterminal=xterm -e %s\n[ui]\nbig_icon_size=48\n")
+    prefs=CONFIG/"pcmanfm"/"lad"/"pcmanfm.conf"
+    if not prefs.exists():
+        save(prefs,"[volume]\nmount_on_startup=0\nmount_removable=1\nautorun=0\n")
+
+def shortcuts():
+    language=os.getenv("LANG","ru").split("_")[0].split(".")[0]
+    marker=STATE/"desktop-shortcuts-v25"
+    if marker.is_file() and marker.read_text()==language:return
+    old_v2=(STATE/"desktop-shortcuts-v2").exists()
+    desktop=Path(subprocess.check_output(["xdg-user-dir","DESKTOP"],text=True).rstrip("\n"))
+    if not desktop.is_absolute() or desktop==Path.home():return
+    desktop.mkdir(parents=True,exist_ok=True)
+    apps=Path("/usr/share/applications")
+    defaults=("oppc-home","lad-settings","lad-system","lad-video","firefox-esr")
+    extra=("oppc-updates","oppc-apps","oppc-backgrounds","lad-security","oppc-drives")
+    for app in defaults+extra:
+        src=apps/(app+".desktop")
+        if not src.is_file():continue
+        names=dict(re.findall(r"^Name(?:\[(ru|zh_CN)\])?=([^\r\n]+)",src.read_text(encoding="utf8"),re.M))
+        label=names.get({"zh":"zh_CN","ru":"ru"}.get(language,""),names.get("",src.stem))
+        if "/" in label or not label:continue
+        new=desktop/(label+".oppc")
+        if new.exists() or new.is_symlink():continue
+        # A previous language may still be in the filename. Only relabel a
+        # known shortcut whose contents still match our launcher exactly.
+        token=hashlib.sha256(os.fsencode(src.resolve())).hexdigest()
+        body=("OPPC1 "+token+"\n").encode()
+        candidates=set(names.values())
+        if app=="lad-system":candidates.update(("System Monitor","Системный монитор"))
+        previous=None
+        for other in candidates:
+            if other==label or "/" in other:continue
+            candidate=desktop/(other+".oppc")
+            if (not candidate.is_symlink() and candidate.is_file()
+                    and candidate.stat().st_size==len(body) and candidate.read_bytes()==body):
+                previous=candidate
+                break
+        if previous is None and (marker.exists() or (old_v2 and app in defaults)):continue
+        try:
+            desktop_shortcut(src,desktop,label)
+            if previous is not None and previous.is_file() and previous.read_bytes()==body:previous.unlink()
+        except FileExistsError:continue
+    save(marker,language)
+
+def file_actions():
+    actions=CONFIG/"Thunar"/"uca.xml"
+    text=actions.read_text(encoding="utf8") if actions.is_file() else "<actions>\n</actions>\n"
+    if "</actions>" not in text:return
+    original=text
+    # Keep existing user-created actions, including edited OPPC commands.
+    entries=[
+        ("oppc-scan","oppc-security","Scan with ClamAV","Проверить ClamAV","使用 ClamAV 扫描",
+         "lad-settings --security %f","*","<directories/><audio-files/><image-files/><other-files/><text-files/><video-files/>"),
+        ("oppc-wall","oppc-backgrounds","Set as wallpaper","Сделать фоном рабочего стола","设为桌面壁纸",
+         "pcmanfm --profile=lad --wallpaper-mode=crop --set-wallpaper %f","*","<image-files/>"),
+        ("oppc-pin","oppc-link","Pin to taskbar","Закрепить на панели","固定到任务栏",
+         "oppc-link --pin %f","*.oppc","<other-files/><text-files/>"),
+        ("oppc-term","oppc-run","Terminal here","Терминал здесь","在此打开终端",
+         "xterm -e /usr/lib/lad/terminal-here %f","*","<directories/>")]
+    for uid,icon,en,ru,zh,command,pattern,types in entries:
+        if f"<unique-id>{uid}</unique-id>" in text:
+            find=r'(<action>(?:(?!</action>).)*?<unique-id>'+uid+r'</unique-id>.*?</action>)'
+            def upgrade(m):
+                part=m[0]
+                if 'xml:lang="zh_CN"' in part:return part
+                return part.replace("<unique-id>",f'<name xml:lang="zh_CN">{zh}</name>\n<unique-id>',1)
+            text=re.sub(find,upgrade,text,flags=re.S)
+            continue
+        entry=f"""<action>
+<icon>{icon}</icon><name>{en}</name><name xml:lang="ru">{ru}</name><name xml:lang="zh_CN">{zh}</name>
+<unique-id>{uid}</unique-id><command>{command}</command>
+<patterns>{pattern}</patterns>{types}
+</action>
+"""
+        text=text.replace("</actions>",entry+"</actions>",1)
+    if text!=original:save(actions,text)
+
+def bookmarks():
+    # Keep user paths intact across locale changes. Translate only labels
+    # that were added by OPPC itself and have not been customized.
+    dirs=CONFIG/"user-dirs.dirs"
+    if not dirs.is_file():return
+    entries=dict(re.findall(r'^XDG_([A-Z]+)_DIR="\$HOME/([^"$\\]+)"$',dirs.read_text(encoding="utf8"),re.M))
+    file=CONFIG/"gtk-3.0"/"bookmarks"
+    marker=STATE/"bookmark-labels"
+    if file.is_symlink():return
+    old=file.read_text(encoding="utf8").splitlines() if file.is_file() else []
+    previous=marker.read_text(encoding="utf8").splitlines() if marker.is_file() else []
+    lines=list(old)
+    labels=[]
+    lang={"zh":2,"ru":1}.get(os.getenv("LANG","ru")[:2],0)
+    for key,names in [
+      ("DOCUMENTS",("Documents","Документы","文档")),
+      ("DOWNLOAD",("Downloads","Загрузки","下载")),
+      ("PICTURES",("Pictures","Изображения","图片")),
+      ("MUSIC",("Music","Музыка","音乐")),
+      ("VIDEOS",("Videos","Видео","视频"))]:
+        if key not in entries:continue
+        rel=Path(entries[key])
+        if rel.is_absolute() or ".." in rel.parts:continue
+        target=Path.home()/rel
+        if not target.is_dir():continue
+        uri=target.as_uri()
+        new=uri+" "+names[lang]
+        existing=next((x for x in lines if x.partition(" ")[0]==uri),None)
+        if existing:
+            if existing not in previous:continue
+            lines[lines.index(existing)]=new
+        elif marker.exists():continue
+        else:lines.append(new)
+        labels.append(new)
+    if old!=lines:save(file,"\n".join(lines)+"\n")
+    if previous!=labels:save(marker,"\n".join(labels)+"\n")
+
+if __name__=="__main__":
+    for job in (setup_files,shortcuts,write_panel,file_actions,bookmarks):
+        try:job()
+        except (OSError,ValueError,subprocess.SubprocessError) as error:print(job.__name__,error)

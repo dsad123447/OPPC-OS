@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Run
+Name[ru]=Выполнить
+Name[zh_CN]=运行
+Exec=oppc-run
+Icon=oppc-run
+Categories=Utility;

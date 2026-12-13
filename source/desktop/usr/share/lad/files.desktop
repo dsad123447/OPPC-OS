@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Name[ru]=Файлы
+Name[zh_CN]=文件
+Icon=oppc-home
+Exec=oppc-home

@@ -1,0 +1,93 @@
+#!/usr/bin/python3
+import gi,os,shutil,subprocess
+from pathlib import Path
+gi.require_version("Gtk","3.0")
+gi.require_version("Gdk","3.0")
+from gi.repository import Gtk,Gio,GLib,Gdk
+import sys
+sys.path.insert(0,"/usr/lib/lad")
+from oppc_i18n import t
+window=Gtk.Window(title=t("Главная · OPPC","Home · OPPC", "主页 · OPPC"))
+window.set_default_size(760,490)
+window.set_position(Gtk.WindowPosition.CENTER)
+window.connect("destroy",Gtk.main_quit)
+scroll=Gtk.ScrolledWindow()
+window.add(scroll)
+grid=Gtk.Grid(column_homogeneous=True,column_spacing=10,row_spacing=10,border_width=20)
+scroll.add(grid)
+row=0
+def section(title):
+    global row
+    label=Gtk.Label(xalign=0)
+    label.set_markup("<b>"+title+"</b>")
+    grid.attach(label,0,row,3,1)
+    row+=1
+def popup(button,event,path):
+    if event and event.button!=3:return False
+    menu=Gtk.Menu()
+    def action(label,fn):
+        item=Gtk.MenuItem.new_with_label(label)
+        item.connect("activate",lambda *_:fn())
+        menu.append(item)
+    action(t("Открыть","Open","打开"),lambda:subprocess.Popen(["thunar",path]))
+    if os.path.isabs(path):
+        parent=Path(path).parent
+        if str(parent)!=path:
+            action(t("Открыть родительскую папку","Open parent folder","打开上级文件夹"),
+                   lambda:subprocess.Popen(["thunar",str(parent)]))
+    action(t("Копировать путь","Copy path","复制路径"),
+           lambda:Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(path,-1))
+    menu.attach_to_widget(button,None)
+    menu.connect("selection-done",lambda *_:menu.destroy())
+    menu.show_all()
+    if event:menu.popup_at_pointer(event)
+    else:menu.popup_at_widget(button,Gdk.Gravity.SOUTH_WEST,Gdk.Gravity.NORTH_WEST,Gtk.get_current_event())
+    return True
+
+def tile(label,icon,cmd,i):
+    box=Gtk.Box(spacing=10,border_width=8)
+    box.pack_start(Gtk.Image.new_from_icon_name(icon,Gtk.IconSize.DND),False,False,0)
+    name=Gtk.Label(label=label,xalign=0)
+    name.set_max_width_chars(19)
+    name.set_ellipsize(3)
+    box.pack_start(name,True,True,0)
+    button=Gtk.Button()
+    button.add(box)
+    button.set_tooltip_text(cmd[-1])
+    button.connect("button-press-event",popup,cmd[-1])
+    button.connect("popup-menu",lambda widget:popup(widget,None,cmd[-1]))
+    button.connect("clicked",lambda *_:subprocess.Popen(cmd))
+    grid.attach(button,i%3,row+i//3,1,1)
+section(t("Быстрый доступ","Quick access", "快速访问"))
+folder_names={
+    "DESKTOP":t("Рабочий стол","Desktop","桌面"),
+    "DOWNLOAD":t("Загрузки","Downloads","下载"),
+    "DOCUMENTS":t("Документы","Documents","文档"),
+    "PICTURES":t("Изображения","Pictures","图片"),
+    "MUSIC":t("Музыка","Music","音乐"),
+    "VIDEOS":t("Видео","Videos","视频"),
+}
+for i,(folder,icon) in enumerate([("DESKTOP","user-desktop"),("DOWNLOAD","folder-download"),("DOCUMENTS","folder-documents"),("PICTURES","folder-pictures"),("MUSIC","folder-music"),("VIDEOS","folder-videos")]):
+    path=GLib.get_user_special_dir(getattr(GLib.UserDirectory,"DIRECTORY_"+folder)) or str(Path.home())
+    tile(folder_names[folder],icon,["thunar",path],i)
+row+=2
+section(t("Этот компьютер","This PC", "此电脑"))
+mounts=[("OPPC","/")]+[(m.get_name(),m.get_root().get_path()) for m in Gio.VolumeMonitor.get().get_mounts() if m.get_root().is_native()]
+for title,path in mounts:
+    try: space=shutil.disk_usage(path)
+    except OSError: continue
+    tile(title,"drive-harddisk",["thunar",path],0)
+    bar=Gtk.ProgressBar(show_text=True)
+    bar.set_fraction(space.used/max(space.total,1))
+    bar.set_text(f"{space.free/2**30:.1f} / {space.total/2**30:.1f} GiB "+t("свободно","free", "可用"))
+    grid.attach(bar,1,row,2,1)
+    row+=1
+for i,(title,icon,path) in enumerate([(t("Устройства","Devices", "设备"),"computer","computer:///"),(t("Корзина","Trash", "回收站"),"user-trash","trash:///"),(t("Домой","Home", "主文件夹"),"user-home",str(Path.home()))]):
+    tile(title,icon,["thunar",path],i)
+row+=1
+section(t("Недавние файлы","Recent files", "最近使用的文件"))
+recent=sorted((f for f in Gtk.RecentManager.get_default().get_items() if f.is_local() and not f.get_private_hint()),key=lambda f:f.get_modified(),reverse=True)
+for i,f in enumerate(recent[:6]):
+    tile(f.get_display_name(),"text-x-generic",["thunar",f.get_uri()],i)
+window.show_all()
+Gtk.main()

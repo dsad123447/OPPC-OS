@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Lightweight Video Player
+Name[ru]=Лёгкий видеоплеер
+Name[zh_CN]=轻量视频播放器
+Exec=lad-video %f
+Icon=oppc-video
+Terminal=false
+Categories=AudioVideo;Player;
+MimeType=video/mp4;video/x-matroska;video/webm;video/mpeg;

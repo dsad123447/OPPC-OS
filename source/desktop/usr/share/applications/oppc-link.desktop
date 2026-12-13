@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=OPPC
+NoDisplay=true
+Icon=oppc-link
+Exec=oppc-link %f
+MimeType=application/x-oppc-link;application/x-oppc-link-home;application/x-oppc-link-security;application/x-oppc-link-settings;application/x-oppc-link-system;application/x-oppc-link-video;application/x-oppc-link-apps;application/x-oppc-link-updates;application/x-oppc-link-report;application/x-oppc-link-run;application/x-oppc-link-deb;application/x-oppc-link-backgrounds;application/x-oppc-link-drives;

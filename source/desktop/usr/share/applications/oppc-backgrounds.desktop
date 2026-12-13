@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Wallpapers
+Name[ru]=Галерея обоев
+Name[zh_CN]=壁纸库
+Exec=oppc-backgrounds
+Icon=oppc-backgrounds
+Categories=Utility;

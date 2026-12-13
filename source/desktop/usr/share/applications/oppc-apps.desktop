@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Applications
+Name[ru]=Приложения
+Name[zh_CN]=应用
+Exec=oppc-apps %f
+Icon=oppc-apps
+Terminal=false
+Categories=System;

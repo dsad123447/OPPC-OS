@@ -1,0 +1,35 @@
+#!/usr/bin/python3 -I
+"""Verify the exact bytes shown by Update Center before passing them to apt."""
+import hashlib,sys,tempfile,subprocess as sp,os
+from pathlib import Path
+src,digest=sys.argv[1:3]
+if len(sys.argv) not in (3,4):sys.exit("Invalid arguments")
+signed=None
+if len(sys.argv)==4:
+    import base64
+    sys.path.insert(0,"/usr/lib/lad")
+    import lan
+    signed=lan.verify(base64.b64decode(sys.argv[3],validate=True))
+    if signed["sha256"]!=digest:sys.exit("Invalid signed digest")
+def get(*args):return sp.check_output(args,text=True).strip()
+with tempfile.TemporaryDirectory(dir="/var/tmp") as tmp:
+    target=Path(tmp)/"oppc.deb"
+    # Read as the invoking user, never as root.
+    with target.open("xb") as out:
+        sp.run(["/usr/sbin/runuser","-u",os.environ["SUDO_USER"],"--","/usr/bin/head","-c","67108865","--",src],stdout=out,check=True)
+    with target.open("rb") as f:
+        if target.stat().st_size>64*2**20 or hashlib.file_digest(f,"sha256").hexdigest()!=digest:
+            sys.exit("SHA-256 mismatch")
+    def field(key):return get("dpkg-deb","-f",str(target),key)
+    if field("Package")!="lad-desktop" or field("Architecture") not in ("all",get("dpkg","--print-architecture")):
+        sys.exit("Unexpected package")
+    new=field("Version")
+    if signed and (new!=signed["version"] or target.stat().st_size!=signed["size"] or field("Architecture")!="all"):
+        sys.exit("Signed metadata does not match package")
+    def current():return get("dpkg-query","-W","-f=${Version}","lad-desktop")
+    sp.run(["dpkg","--compare-versions",new,"gt",current()],check=True)
+    os.chmod(tmp,0o711)
+    target.chmod(0o644)
+    sp.run(["apt","--no-remove","--no-install-recommends","install",str(target)],check=True)
+    if current()!=new or get("dpkg-query","-W","-f=${Status}","lad-desktop")!="install ok installed":
+        sys.exit("Incomplete installation")

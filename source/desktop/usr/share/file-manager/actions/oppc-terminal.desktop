@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Action
+Name=Open terminal here
+Name[ru]=Открыть терминал здесь
+Name[zh_CN]=在此打开终端
+Icon=oppc-run
+Profiles=local;
+[X-Action-Profile local]
+SelectionCount==1
+MimeTypes=inode/directory;
+Exec=xterm -e /usr/lib/lad/terminal-here %f

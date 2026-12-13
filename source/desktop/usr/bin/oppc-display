@@ -1,0 +1,28 @@
+#!/usr/bin/python3
+import sys
+sys.path.insert(0,"/usr/lib/lad")
+from oppc_i18n import t
+import re,subprocess as sp
+def run(*a):return sp.run(a,text=True,stdout=sp.PIPE)
+modes={}
+output=None
+for line in run("xrandr","--query").stdout.splitlines():
+    if not line.startswith(" "):
+        output=line.split()[0] if " connected " in line and re.search(r"\d+x\d+\+",line) else None
+    elif output and re.match(r"\s+\d+x\d+\s",line):
+        name,*rates=line.split()
+        for rate in rates:
+            if "*" in rate:current=(output,name,rate.strip("*+"))
+            modes.setdefault(output,[]).append((name,rate.strip("*+"),"*" in rate))
+if not modes:
+    run("zenity","--error","--text="+t("Нет активного дисплея","No active display","无可用显示器"))
+    raise SystemExit
+output=next(iter(modes))
+old=next((v for v in modes[output] if v[2]),None)
+if not old:raise SystemExit
+rows=[value for i,(name,rate,active) in enumerate(modes[output]) for value in (str(i),name,rate,"✓" if active else "")]
+choice=run("zenity","--list","--title=OPPC · "+output,"--column=ID","--column="+t("Разрешение","Resolution","分辨率"),"--column="+t("Гц","Hz","赫兹"),"--column=✓","--hide-column=1","--print-column=1",*rows)
+if choice.returncode or not choice.stdout.strip():raise SystemExit
+def apply(mode):return run("xrandr","--output",output,"--mode",mode[0],"--rate",mode[1]).returncode
+if apply(modes[output][int(choice.stdout)]) or run("zenity","--question","--timeout=15","--text="+t("Сохранить режим экрана?","Keep display mode?","保留当前显示模式吗？")).returncode:
+    apply(old)

@@ -1,0 +1,20 @@
+[Default Applications]
+application/x-oppc-link=oppc-link.desktop;
+application/vnd.debian.binary-package=oppc-deb.desktop;
+application/x-deb=oppc-deb.desktop;
+inode/directory=thunar.desktop;
+video/mp4=lad-video.desktop;
+video/webm=lad-video.desktop;
+video/x-matroska=lad-video.desktop;
+application/x-oppc-link-home=oppc-link.desktop;
+application/x-oppc-link-security=oppc-link.desktop;
+application/x-oppc-link-settings=oppc-link.desktop;
+application/x-oppc-link-system=oppc-link.desktop;
+application/x-oppc-link-video=oppc-link.desktop;
+application/x-oppc-link-apps=oppc-link.desktop;
+application/x-oppc-link-updates=oppc-link.desktop;
+application/x-oppc-link-report=oppc-link.desktop;
+application/x-oppc-link-run=oppc-link.desktop;
+application/x-oppc-link-deb=oppc-link.desktop;
+application/x-oppc-link-backgrounds=oppc-link.desktop;
+application/x-oppc-link-drives=oppc-link.desktop;

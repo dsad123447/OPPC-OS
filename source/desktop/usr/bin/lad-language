@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+config="${XDG_CONFIG_HOME:-$HOME/.config}/lad"
+. /usr/lib/lad/i18n.sh
+case "$oppc_lang" in en*) current=en ;; zh*) current=zh ;; *) current=ru ;; esac
+case "$current" in
+    zh) title='桌面语言'; message='菜单将立即切换语言。请重新登录以更新其他应用的语言。' ;;
+    en) title='Desktop language'; message='The menu changes immediately. Sign out to update other applications.' ;;
+    *) title='Язык рабочего стола'; message='Меню переключится сразу. Для остальных программ завершите сеанс.' ;;
+esac
+choice=$(zenity --list --title="$title" --text="$message" --radiolist \
+    --column='' --column='ID' --column="$(tr_ui Язык Language 语言)" --hide-column=2 --print-column=2 \
+    "$(test "$current" = ru && echo TRUE || echo FALSE)" ru 'Русский' \
+    "$(test "$current" = en && echo TRUE || echo FALSE)" en 'English' \
+    "$(test "$current" = zh && echo TRUE || echo FALSE)" zh '简体中文') || exit 0
+case "$choice" in
+    ru|en|zh) mkdir -p "$config"; printf '%s\n' "$choice" > "$config/language" ;;
+esac

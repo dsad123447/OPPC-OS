@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OPPC Update Center
+Name[ru]=Центр обновлений OPPC
+Name[zh_CN]=OPPC 更新中心
+Icon=oppc-updates
+Exec=oppc-updates
+Categories=System;Settings;

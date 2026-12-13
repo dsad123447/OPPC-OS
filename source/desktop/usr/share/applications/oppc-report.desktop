@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Diagnostics
+Name[ru]=Диагностика OPPC
+Name[zh_CN]=OPPC 诊断
+Exec=oppc-report %f
+Icon=oppc-report
+Terminal=false
+Categories=System;
