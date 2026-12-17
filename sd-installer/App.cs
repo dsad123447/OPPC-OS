@@ -7,10 +7,10 @@ using System.Security.Principal;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("OPPC OS v0.2.7 Alpha")]
+[assembly: AssemblyTitle("OPPC OS v0.2.7 Alpha HF1")]
 [assembly: AssemblyProduct("OPPC OS")]
-[assembly: AssemblyVersion("0.2.7.0")]
-[assembly: AssemblyFileVersion("0.2.7.0")]
+[assembly: AssemblyVersion("0.2.7.1")]
+[assembly: AssemblyFileVersion("0.2.7.1")]
 [assembly: AssemblyInformationalVersion("0.2.7-alpha")]
 namespace LadSD {
     internal static class App {
@@ -38,7 +38,7 @@ namespace LadSD {
     }
     internal sealed class Welcome : Form {
         public Welcome(){
-            Text="OPPC OS v0.2.7 Alpha   /   Orange Pi PC";
+            Text="OPPC OS v0.2.7 Alpha HF1   /   Orange Pi PC";
             Font=new Font("Segoe UI",10);
             BackColor=Color.FromArgb(17,29,48);
             ForeColor=Color.White;
@@ -52,7 +52,7 @@ namespace LadSD {
             var choice=new ComboBox{Width=154,DropDownStyle=ComboBoxStyle.DropDownList};
             choice.Items.AddRange(new object[]{"Русский","English","简体中文"});
             grid.Controls.Add(choice);
-            grid.Controls.Add(new Label{Text="OPPC OS   v0.2.7 Alpha",Font=new Font("Segoe UI",22,FontStyle.Bold),Margin=new Padding(0,14,0,2),AutoSize=true});
+            grid.Controls.Add(new Label{Text="OPPC OS   v0.2.7 Alpha HF1",Font=new Font("Segoe UI",22,FontStyle.Bold),Margin=new Padding(0,14,0,2),AutoSize=true});
             grid.Controls.Add(new Label{Text="Orange Pi PC v1.3    /    Allwinner H3",AutoSize=true,ForeColor=Color.LightSteelBlue});
             var save=new Button{Width=480,Height=46,BackColor=Color.FromArgb(115,223,209),ForeColor=BackColor,FlatStyle=FlatStyle.Flat,Margin=new Padding(3,22,3,7)};
             var note=new Label{AutoSize=true,MaximumSize=new Size(480,0)};
@@ -97,14 +97,14 @@ namespace LadSD {
         readonly ProgressBar progress = new ProgressBar {Dock=DockStyle.Fill,Height=12};
         bool busy,writing;
         public Installer() {
-            Text=App.T("OPPC OS v0.2.7 Alpha · Запись microSD","OPPC OS v0.2.7 Alpha · Flash microSD","OPPC OS v0.2.7 Alpha · 写入 microSD"); Font=new Font("Segoe UI",10);
+            Text=App.T("OPPC OS v0.2.7 Alpha HF1 · Запись microSD","OPPC OS v0.2.7 Alpha HF1 · Flash microSD","OPPC OS v0.2.7 Alpha HF1 · 写入 microSD"); Font=new Font("Segoe UI",10);
             StartPosition=FormStartPosition.CenterScreen; FormBorderStyle=FormBorderStyle.FixedDialog; MaximizeBox=false;
             AutoScaleMode=AutoScaleMode.Dpi; AutoSize=true; AutoSizeMode=AutoSizeMode.GrowAndShrink;
             var grid=new TableLayoutPanel {AutoSize=true,ColumnCount=1,Padding=new Padding(24),BackColor=Color.White};
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,550));
             Controls.Add(grid);
             grid.Controls.Add(new Label {Text="Orange Pi PC v1.3",Font=new Font(Font.FontFamily,20,FontStyle.Bold),AutoSize=true});
-            grid.Controls.Add(new Label {Text=App.T("OPPC OS v0.2.7 Alpha  ·  Allwinner H3  ·  образ встроен","OPPC OS v0.2.7 Alpha  ·  Allwinner H3  ·  image included","OPPC OS v0.2.7 Alpha  ·  Allwinner H3  ·  内含镜像"),AutoSize=true,Margin=new Padding(3,0,3,18)});
+            grid.Controls.Add(new Label {Text=App.T("OPPC OS v0.2.7 Alpha HF1  ·  Allwinner H3  ·  образ встроен","OPPC OS v0.2.7 Alpha HF1  ·  Allwinner H3  ·  image included","OPPC OS v0.2.7 Alpha HF1  ·  Allwinner H3  ·  内含镜像"),AutoSize=true,Margin=new Padding(3,0,3,18)});
             grid.Controls.Add(new Label {Text=App.T("Первая установка с созданием профиля   •   Карта памяти в кардридере","Clean install with profile setup  •  Insert a card into your reader","全新安装并设置用户  •  请将存储卡插入读卡器"),AutoSize=true});
             var line=new TableLayoutPanel {ColumnCount=2,Dock=DockStyle.Fill,AutoSize=true};
             line.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); line.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));

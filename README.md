@@ -2,6 +2,11 @@
 
 # OPPC OS v0.2.7 Alpha
 
+**HF1 · 14.12.2026**  
+RU — Только полный установщик microSD. Ожидание HDMI, ограниченные повторы LightDM и резервный вход GTK без ускорения при повторном запуске службы. Загрузка рабочего стола не ждёт DHCP. Сборка без тестирования. Запись стирает карту.  
+EN — Full microSD installer only. HDMI readiness, bounded LightDM retries with a software graphics and GTK fallback, no DHCP wait. Untested build. Flashing erases the card.  
+中文 — 仅完整安装程序。等待 HDMI 就绪，限制 LightDM 重试次数，重试时使用软件图形和 GTK 登录，启动无需等待 DHCP。未经测试，写入将清空存储卡。
+
 **Orange Pi PC v1.3 · Allwinner H3 · armhf**  
 Debian 13 / Armbian · Openbox · GTK 3 · Python 3
 

@@ -28,3 +28,5 @@ Use PowerShell 7, .NET Framework 4 and the matching compressed image. Build.ps1 
     pwsh -NoProfile -File sd-installer/Build.ps1 -ImagePath OPPC-OS-v0.2.7-Alpha-OrangePi-PC.img.gz -UpdatePath OPPC-OS-v0.2.7-Alpha-Update.deb -OutputPath OPPC-OS-v0.2.7-Alpha-OrangePi-PC.exe
 
 ExportTest.cs checks the embedded update without using a drive. Test.cs exercises the image against a new scratch file. Never pass a device name as a test destination.
+
+HF1 image delta: as root run sh lab/display-hotfix.sh /mnt/oppc on an offline copy of the original v0.2.7 Alpha root partition. Unmount before packing. Image hashes are specific to the shipped filesystem and gzip stream.
