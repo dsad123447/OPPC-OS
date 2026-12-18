@@ -1,0 +1,41 @@
+#!/usr/bin/python3
+import sys,subprocess as sp,os,stat
+from pathlib import Path
+sys.path.insert(0,"/usr/lib/lad")
+from oppc_i18n import t
+
+def target(path):
+    if not stat.S_ISREG(path.stat().st_mode):raise ValueError()
+    with path.open('rb') as f:header=f.read(64)
+    if header.startswith(b'!<arch>\n'):
+        return sp.check_output(['dpkg-deb','-f',str(path.resolve()),'Architecture'],
+                               text=True,timeout=5,stderr=sp.DEVNULL).strip()
+    if len(header)<52 or header[:4]!=b'\x7fELF' or header[5]!=1:raise ValueError()
+    machine=int.from_bytes(header[18:20],'little')
+    if machine==40 and header[4]==1:
+        flags=int.from_bytes(header[36:40],'little')
+        if flags&1024:return 'armhf'
+        if flags&512:return 'armel'
+        return 'ARM32 · ABI ?'
+    return {(2,62):'amd64',(1,3):'i386',(2,183):'arm64',(2,243):'riscv64'}[header[4],machine]
+
+def main():
+    if len(sys.argv)>1:path=Path(sys.argv[1])
+    else:
+        ask=sp.run(['zenity','--file-selection','--title=OPPC · ELF / DEB'],capture_output=True,text=True)
+        if ask.returncode:return
+        path=Path(ask.stdout.rstrip('\n'))
+    arch=sp.check_output(['dpkg','--print-architecture'],text=True).strip()
+    try:cpu=target(path)
+    except (OSError,ValueError,KeyError,sp.SubprocessError):
+        cpu='?'
+    if cpu in (arch,'all'):
+        msg=t("Архитектура подходит. Зависимости и запуск не проверялись.","Architecture matches. Dependencies and startup are untested.","架构匹配。依赖和运行情况尚未检查。")
+    elif '?' in cpu:
+        msg=t("Не удалось определить совместимость ELF или DEB.","Could not determine ELF or DEB compatibility.","无法确定 ELF 或 DEB 兼容性。")
+    else:
+        msg=t("Другая архитектура. Ищите сборку для","Different architecture. Look for a build for","架构不同。请选择此版本")+f" {arch}."
+    text=f"{path.name}  ·  {cpu}\nOPPC  ·  {arch}\n\n{msg}"
+    if os.getenv("DISPLAY"):sp.run(['zenity','--info','--no-markup','--title=OPPC · ELF / DEB','--text='+text])
+    else:print(text)
+if __name__=="__main__":main()

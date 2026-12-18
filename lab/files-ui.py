@@ -24,7 +24,7 @@ def spin(t=1,until=None):
 def snap(name):
     spin(1)
     win=Gdk.get_default_root_window()
-    Gdk.pixbuf_get_from_window(win,0,0,1000,640).savev("/tmp/OPPC-OS-v0.2.7-Alpha-"+name+".png","png",[],[])
+    Gdk.pixbuf_get_from_window(win,0,0,1000,640).savev("/tmp/OPPC-v0.2.8-Preview-"+name+".png","png",[],[])
 w=app["Explorer"]()
 spin(30,lambda:w.cards and not w.busy)
 print("VOLUMES",len(w.cards),flush=True)

@@ -121,7 +121,7 @@ kbd,2.7.1-2,armhf,kbd,2.7.1-2,https://snapshot.debian.org/package/kbd/2.7.1-2/
 keyboard-configuration,1.242~deb13u1,all,console-setup,1.242~deb13u1,https://snapshot.debian.org/package/console-setup/1.242~deb13u1/
 klibc-utils,2.0.14-1,armhf,klibc,2.0.14-1,https://snapshot.debian.org/package/klibc/2.0.14-1/
 kmod,34.2-2,armhf,kmod,34.2-2,https://snapshot.debian.org/package/kmod/34.2-2/
-lad-desktop,2.6-3,all,lad-desktop,2.6-3,https://github.com/dsad123447/OPPC-OS/tree/v0.2.7-alpha/source
+lad-desktop,2.6-4~preview1,armhf,lad-desktop,2.6-4~preview1,https://github.com/dsad123447/OPPC-OS/tree/v0.2.8-preview/source
 less,668-1,armhf,less,668-1,https://snapshot.debian.org/package/less/668-1/
 libabsl20240722,20240722.0-4,armhf,abseil,20240722.0-4,https://snapshot.debian.org/package/abseil/20240722.0-4/
 libacl1,2.3.2-2+b1,armhf,acl,2.3.2-2,https://snapshot.debian.org/package/acl/2.3.2-2/
@@ -767,6 +767,7 @@ python3-chardet,5.2.0+dfsg-2,all,chardet,5.2.0+dfsg-2,https://snapshot.debian.or
 python3-charset-normalizer,3.4.2-1,armhf,python-charset-normalizer,3.4.2-1,https://snapshot.debian.org/package/python-charset-normalizer/3.4.2-1/
 python3-gi,3.50.0-4+b1,armhf,pygobject,3.50.0-4,https://snapshot.debian.org/package/pygobject/3.50.0-4/
 python3-idna,3.10-1+deb13u1,all,python-idna,3.10-1+deb13u1,https://snapshot.debian.org/package/python-idna/3.10-1%2Bdeb13u1/
+python3-libgpiod,2.2.1-2+deb13u1,armhf,libgpiod,2.2.1-2+deb13u1,https://snapshot.debian.org/package/libgpiod/2.2.1-2%2Bdeb13u1/
 python3-minimal,3.13.5-1,armhf,python3-defaults,3.13.5-1,https://snapshot.debian.org/package/python3-defaults/3.13.5-1/
 python3-mutagen,1.47.0-1,all,mutagen,1.47.0-1,https://snapshot.debian.org/package/mutagen/1.47.0-1/
 python3-netplan,1.1.2-7,armhf,netplan.io,1.1.2-7,https://snapshot.debian.org/package/netplan.io/1.1.2-7/

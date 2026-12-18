@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OPPC GPIO
+Name[ru]=Управление GPIO
+Name[zh_CN]=GPIO 控制
+Icon=applications-engineering
+Exec=oppc-gpio
+Categories=System;Utility;

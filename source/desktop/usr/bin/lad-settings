@@ -150,7 +150,7 @@ class Settings(Gtk.Application):
 
     def performance(self):
         box=self.page(tr("Устройство","Device", "设备"))
-        self.status(box,"OPPC OS v0.2.7 Alpha   •   " + os.uname().machine)
+        self.status(box,"OPPC OS v0.2.8 Alpha Preview   •   " + os.uname().machine)
         self.choice(box,tr("Тема GTK после входа","GTK theme on next login", "下次登录时使用的 GTK 主题"),[("dark",tr("Аврора · тёмная","Aurora Dark","极光 · 深色")),("light",tr("Аврора · светлая","Aurora Light","极光 · 浅色"))],"theme","dark")
         self.choice(box,tr("Высота видео по ссылке","Online video height", "在线视频分辨率"),[(x,x+"p") for x in ("360","480","720")],"video-height","480")
         if Path("/usr/local/sbin/oppc-swap").exists():

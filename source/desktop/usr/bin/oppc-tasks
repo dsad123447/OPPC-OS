@@ -5,7 +5,7 @@ gi.require_version("Gdk","3.0")
 from gi.repository import Gtk,GLib,Gdk,GdkPixbuf
 sys.path.insert(0,"/usr/lib/lad")
 from visual import style,title as heading
-from processes import Samples,close_process,temperatures
+from processes import Samples,close_process,temperatures,_native
 from oppc_i18n import t, error_text
 STATES={
     "R":t("Работает","Running","运行中"),
@@ -41,6 +41,7 @@ class Manager(Gtk.Application):
         self.win.add(box)
         box.pack_start(heading(t("Диспетчер задач","Task Manager", "任务管理器")),False,False,0)
         self.stats=Gtk.Label(xalign=0)
+        self.stats.set_tooltip_text("Rust · /proc" if _native else "Python · /proc")
         box.pack_start(self.stats,False,False,0)
         self.graph=Gtk.Image()
         box.pack_start(self.graph,False,False,0)

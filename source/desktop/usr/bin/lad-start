@@ -16,6 +16,7 @@ DEFAULTS = ["oppc-updates.desktop", "oppc-home.desktop", "lad-settings.desktop",
 from oppc_i18n import t, error_text
 
 TOOLS = [
+    ("GPIO", "applications-engineering", ["oppc-gpio"]),
     (t("Сеть","Network","网络"), "network-wired", ["nm-connection-editor"]),
     (t("Звук","Sound","声音"), "audio-volume-high", ["pavucontrol"]),
     (t("Процессы","Task Manager","任务管理器"), "utilities-system-monitor", ["oppc-tasks"]),

@@ -1,0 +1,10 @@
+#!/bin/sh
+. /usr/lib/lad/i18n.sh
+mode=cyberdeck
+prompt=$(tr_ui 'Включить Cyberdeck? Компактные отступы GTK, крупный курсор и заметный фокус появятся после нового входа.' 'Enable Cyberdeck? Compact GTK spacing, larger pointer and visible focus start next login.' '启用 Cyberdeck？重新登录后使用紧凑间距、大光标和明显的焦点。')
+if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/lad/cyberdeck" ];then
+ mode=normal
+ prompt=$(tr_ui 'Вернуть обычный режим со следующего входа?' 'Restore normal mode next login?' '下次登录恢复普通模式？')
+fi
+zenity --question --title='OPPC · Cyberdeck' --text="$prompt" || exit 0
+exec oppc-mode "$mode"

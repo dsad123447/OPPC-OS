@@ -2,20 +2,24 @@ param([Parameter(Mandatory=$true)][string]$UpdatePath, [Parameter(Mandatory=$tru
 $ErrorActionPreference = 'Stop'
 $firmware = (Resolve-Path -LiteralPath $ImagePath).Path
 $dest = [IO.Path]::GetFullPath($OutputPath)
-if ((Get-FileHash -LiteralPath $firmware -Algorithm SHA256).Hash -ne '7e8034d24f93bf184c861bfc56d50692702d650a1829a6ff15186cbe7d31b74b') { throw 'Unexpected firmware.' }
+if ((Get-FileHash -LiteralPath $firmware -Algorithm SHA256).Hash -ne 'b20829e740ed53cab577e361b08fd3bdf50305bc2cfd3a5609286adb476c3e91') { throw 'Unexpected firmware.' }
 $update = (Resolve-Path -LiteralPath $UpdatePath).Path
-if ((Get-FileHash -LiteralPath $update).Hash -ne '710484e7d2c7bee6b4cf3b8b0a77e20fe8dd967c5d232a12e617e39c2e617958') { throw 'Unexpected desktop package.' }
+if ((Get-FileHash -LiteralPath $update).Hash -ne '11685fd7da3aea7784c8cff9ac61b1f207084baeb30716e6c633bbcf05d638dc') { throw 'Unexpected desktop package.' }
 $cc = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$stub = Join-Path ([IO.Path]::GetDirectoryName($dest)) ('OPPC-' + [guid]::NewGuid().ToString('N') + '.exe')
 Push-Location $PSScriptRoot
 try {
-    & $cc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /out:Lad.exe "/resource:$update,oppc.deb" /reference:System.Management.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll Image.cs Media.cs RawStream.cs Update.cs App.cs
+    & $cc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$stub" "/resource:$update,oppc.deb" /reference:System.Management.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll Image.cs Media.cs RawStream.cs Update.cs App.cs
     if ($LASTEXITCODE) { throw 'Compiler failed.' }
     $out = [IO.File]::Open($dest, 'CreateNew', 'Write', 'None')
     try {
-        foreach ($path in @((Join-Path $PSScriptRoot 'Lad.exe'), $firmware)) {
+        foreach ($path in @($stub, $firmware)) {
             $inputFile = [IO.File]::OpenRead($path)
             try { $inputFile.CopyTo($out, 1048576) } finally { $inputFile.Dispose() }
         }
         $out.Flush($true)
     } finally { $out.Dispose() }
-} finally { Pop-Location }
+} finally {
+    Pop-Location
+    if (Test-Path -LiteralPath $stub) { Remove-Item -LiteralPath $stub }
+}

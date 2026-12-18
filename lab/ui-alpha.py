@@ -5,7 +5,7 @@ from gi.repository import Gtk,Gdk,GLib
 sys.argv=["oppc-welcome","--first"]
 ns=runpy.run_path("/usr/bin/oppc-welcome",run_name="Wizard")
 w=ns["Welcome"]()
-assert "v0.2.7 Alpha" in w.get_title()
+assert "v0.2.8 Alpha Preview" in w.get_title()
 gate=runpy.run_path("/usr/bin/oppc-greeter",run_name="GateTest")
 class Mock:
     def connect(self,*args):pass
@@ -19,7 +19,7 @@ class Mock:
 def capture(name):
     screen=Gdk.get_default_root_window()
     image=Gdk.pixbuf_get_from_window(screen,0,0,screen.get_width(),screen.get_height())
-    image.savev("/tmp/OPPC-OS-v0.2.7-Alpha-"+name+".png","png",[],[])
+    image.savev("/tmp/OPPC-v0.2.8-Preview-"+name+".png","png",[],[])
 def check():
     global g
     import subprocess

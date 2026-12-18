@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+cfg=${XDG_CONFIG_HOME:-$HOME/.config}/lad
+case "${1:-status}" in
+  status)
+    systemctl get-default
+    printf "SSH: "
+    systemctl is-active ssh.service || :
+    if [ -f "$cfg/cyberdeck" ]; then echo Cyberdeck; else echo Desktop; fi ;;
+  cyberdeck|normal)
+    if [ "$(id -u)" = 0 ]; then echo "Run as your desktop user" >&2; exit 1; fi
+    mkdir -p "$cfg"
+    if [ "$1" = cyberdeck ]; then touch "$cfg/cyberdeck"; else rm -f "$cfg/cyberdeck"; fi
+    echo "Log out and sign in again / Войдите в сеанс заново / 请重新登录" ;;
+  headless)
+    if [ -z "${SSH_CONNECTION:-}" ] || ! systemctl is-active --quiet ssh.service ||
+       [ "$(systemctl is-enabled ssh.service 2>/dev/null || :)" != enabled ]; then
+      echo "Run from a working SSH session with ssh.service enabled / Нужен вход через SSH и автозапуск ssh.service / 需要通过已启用的 SSH 服务登录" >&2
+      exit 1
+    fi
+    echo "Restore GUI from tty or SSH with oppc-mode desktop"
+    sudo systemctl set-default multi-user.target ;;
+  desktop)
+    sudo systemctl set-default graphical.target ;;
+  *) echo "oppc-mode status|cyberdeck|normal|headless|desktop";exit 2 ;;
+esac

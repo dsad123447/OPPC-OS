@@ -10,6 +10,36 @@ def process(folder):
     fields=tail.split()
     return (prefix.split("(",1)[1],int(fields[19]),int(fields[11])+int(fields[12]),
             round(max(0,int(fields[21]))*PAGE/1048576,1),fields[0],folder.stat().st_uid)
+def _load_native():
+    if os.getenv("OPPC_TASKS_BACKEND")=="python":return None
+    import ctypes as ct
+    try:
+        lib=ct.CDLL("/usr/lib/lad/processes-rs.so")
+        lib.oppc_snapshot_v1.argtypes=[]
+        lib.oppc_snapshot_v1.restype=ct.c_void_p
+        lib.oppc_free_v1.argtypes=[ct.c_void_p]
+        lib.oppc_free_v1.restype=None
+        return lib
+    except (OSError,AttributeError):return None
+_native=_load_native()
+def snapshot():
+    if _native:
+        import ctypes as ct
+        ptr=_native.oppc_snapshot_v1()
+        if ptr:
+            try:lines=ct.string_at(ptr).decode("ascii").splitlines()
+            finally:_native.oppc_free_v1(ptr)
+            if lines:
+                for line in lines:
+                    pid,start,ticks,pages,state,uid,name=line.split(" ",6)
+                    yield (int(pid),bytes.fromhex(name).decode(errors="replace"),int(start),
+                           int(ticks),round(int(pages)*PAGE/1048576,1),state,int(uid))
+                return
+    for d in Path("/proc").iterdir():
+        if not d.name.isdigit():continue
+        try:yield (int(d.name),*process(d))
+        except (OSError,ValueError,IndexError):continue
+
 class Samples:
     def __init__(self):
         self.previous={}
@@ -24,15 +54,12 @@ class Samples:
         ram=100*(1-mem["MemAvailable"]/mem["MemTotal"])
         self.series.append((usage,ram))
         now={}
-        for d in Path("/proc").iterdir():
-            if not d.name.isdigit():continue
-            try:name,start,proc,rss,state,uid=process(d)
-            except (OSError,ValueError,IndexError):continue
-            key=(int(d.name),start)
+        for pid,name,start,proc,rss,state,uid in snapshot():
+            key=(pid,start)
             before=self.previous.get(key,proc)
             pc=round(min(100,max(0,100*(proc-before)/delta)),1) if delta>0 else 0
             now[key]=proc
-            yield key,(name,int(d.name),pc,rss,state,uid)
+            yield key,(name,pid,pc,rss,state,uid)
         self.previous=now
         self.mem=mem
 def close_process(key):

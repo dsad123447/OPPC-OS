@@ -14,7 +14,7 @@ def read(key,default):
 
 class Welcome(Gtk.Window):
     def __init__(self):
-        super().__init__(title="OPPC OS v0.2.7 Alpha")
+        super().__init__(title="OPPC OS v0.2.8 Alpha Preview")
         self.connect("delete-event",lambda *_:first)
         self.connect("destroy",lambda *_:Gtk.main_quit())
         self.set_position(Gtk.WindowPosition.CENTER)
@@ -63,7 +63,7 @@ class Welcome(Gtk.Window):
         banner=Gtk.Box(spacing=10)
         banner.add(Gtk.Image.new_from_pixbuf(self.logo()))
         brand=Gtk.Label()
-        brand.set_markup("<b>OPPC OS</b>   v0.2.7 Alpha")
+        brand.set_markup("<b>OPPC OS</b>   v0.2.8 Alpha Preview")
         banner.add(brand)
         if first:
             self.input_button=Gtk.Button()

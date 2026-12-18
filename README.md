@@ -1,24 +1,39 @@
 <p align="center"><img src="oppc.svg" width="76" alt="OPPC"></p>
 
-# OPPC OS v0.2.7 Alpha
-
-**HF1 · 14.12.2026**  
-RU — Только полный установщик microSD. Ожидание HDMI, ограниченные повторы LightDM и резервный вход GTK без ускорения при повторном запуске службы. Загрузка рабочего стола не ждёт DHCP. Сборка без тестирования. Запись стирает карту.  
-EN — Full microSD installer only. HDMI readiness, bounded LightDM retries with a software graphics and GTK fallback, no DHCP wait. Untested build. Flashing erases the card.  
-中文 — 仅完整安装程序。等待 HDMI 就绪，限制 LightDM 重试次数，重试时使用软件图形和 GTK 登录，启动无需等待 DHCP。未经测试，写入将清空存储卡。
+# OPPC OS v0.2.8 Alpha Preview
 
 **Orange Pi PC v1.3 · Allwinner H3 · armhf**  
-Debian 13 / Armbian · Openbox · GTK 3 · Python 3
+Debian 13 / Armbian · Openbox · GTK 3 · Python 3 · Rust
 
 **[Поддержать OPPC · Support OPPC · 支持 OPPC](https://www.donationalerts.com/r/fredich_zar)**<br>DonationAlerts · fredich_zar
 
 [Русский](#русский) · [English](#english) · [简体中文](#简体中文)
 
-### [Скачать установщик для microSD · Download the SD installer · 下载完整安装程序](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.7-alpha/OPPC-OS-v0.2.7-Alpha-OrangePi-PC.exe)
+### [Скачать установщик для microSD · Download the SD installer · 下载完整安装程序](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.8-preview/OPPC-v0.2.8-Preview-OrangePi-PC.exe)
 
-[USB updater](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.7-alpha/OPPC-OS-v0.2.7-Alpha-USB.exe) · [Desktop DEB](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.7-alpha/OPPC-OS-v0.2.7-Alpha-Update.deb) · [Source and tests](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.7-alpha/OPPC-OS-v0.2.7-Alpha-Source.zip) · [SHA-256](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.7-alpha/OPPC-OS-v0.2.7-Alpha-SHA256SUMS.txt) · [Packages](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.7-alpha/OPPC-OS-v0.2.7-Alpha-Packages.csv) · [Startup sound](./orbit.wav)
+[USB updater](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.8-preview/OPPC-v0.2.8-Preview-USB.exe) · [Desktop DEB](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.8-preview/OPPC-v0.2.8-Preview-armhf.deb) · [Source and tests](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.8-preview/OPPC-v0.2.8-Preview-Source.zip) · [SHA-256](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.8-preview/OPPC-v0.2.8-Preview-SHA256SUMS.txt) · [Packages](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.8-preview/OPPC-v0.2.8-Preview-Packages.csv) · [Startup sound](./orbit.wav)
 
-> **Alpha · lad-desktop 2.6-3** · The full installer targets Orange Pi PC v1.3 with Allwinner H3. A clean installation erases the selected card. Screenshots are from virtual tests. Physical board validation is in progress.
+> **Alpha · lad-desktop 2.6-4~preview1** · The full installer targets Orange Pi PC v1.3 with Allwinner H3. A clean installation erases the selected card. Screenshots are from virtual tests. Physical board validation is in progress.
+
+## Что нового · What's new · 更新内容
+
+**RU** · По предложению GLOR в меню «Пуск» появилась панель GPIO с деморежимом. Ещё в выпуске есть компактный режим Cyberdeck, проверка архитектуры ELF и DEB и сбор списка процессов на Rust. Переход на загрузку без графики доступен через уже настроенный SSH. [Как пользоваться](PREVIEW-028.md).
+
+**EN** · Explore GPIO in demo mode, check the architecture of ELF and DEB files or enable compact spacing for a small display. Task Manager now reads the process list using Rust. Headless boot requires an active SSH session with SSH configured to start at boot.
+
+**中文** · 新增 GPIO 演示模式、ELF 和 DEB 架构检查、小屏幕模式。任务管理器使用 Rust 读取进程列表。无桌面启动需要已配置开机启动的 SSH 服务和当前 SSH 连接。
+
+> **0.2.7 → 0.2.8** · Выберите локальный DEB в Центре обновлений. Нужен интернет для python3-libgpiod 2.x. Чистая установка стирает карту.
+> Use the local DEB in Update Center. Internet access is needed for python3-libgpiod 2.x. Flashing erases the card.
+> 在更新中心选择本地 DEB 文件。安装 python3-libgpiod 2.x 需要联网。全新写入会清空存储卡。
+
+| GPIO · Демо · 演示 | Установщик · Installer · 安装程序 |
+| --- | --- |
+| ![GPIO demo in QEMU](screenshots/OPPC-v0.2.8-GPIO.png) | ![OPPC Windows installer](screenshots/OPPC-v0.2.8-Installer.png) |
+
+[0.2.7 Alpha HF1 · предыдущий выпуск · previous build · 上一版本](https://github.com/dsad123447/OPPC-OS/releases/tag/v0.2.7-alpha)
+
+### Рабочий стол · Desktop · 桌面 (0.2.7)
 
 ![Проводник](screenshots/OPPC-OS-v0.2.7-Alpha-files.png)
 
@@ -49,7 +64,7 @@ Debian 13 / Armbian · Openbox · GTK 3 · Python 3
 Нажмите **Win+E** и откройте папку одним щелчком. Правая кнопка показывает действия. Звезда добавляет папку в избранное. **Ctrl+T** открывает вкладку, **Ctrl+L** переводит курсор в адрес, **Ctrl+F** фильтрует текущую папку. Копируйте и переносите файлы между вкладками одного окна. В разделе «Диски» доступны свободное место и отключение поддерживаемых томов. Перед отключением закройте файлы. [Подробная инструкция](Guide.txt)
 
 **Требования**  
-Плата с 1 ГБ ОЗУ, монитор HDMI, USB-клавиатура и мышь. Рекомендуем microSD от 16 ГБ. Для обновления нужны OPPC 2.4–2.6 Preview, пароль администратора и интернет для зависимостей. Для переноса через EXE нужны Windows x64 с .NET Framework 4.x и флешка.
+Плата с 1 ГБ ОЗУ, монитор HDMI, USB-клавиатура и мышь. Рекомендуем microSD от 16 ГБ. Для обновления нужны OPPC 0.2.7 Alpha (armhf), пароль администратора и интернет для зависимостей. Для переноса через EXE нужны Windows x64 с .NET Framework 4.x и флешка.
 
 1. Сохраните важные файлы. Скачайте EXE, сверьте SHA-256 и выберите «Сохранить обновление на флешку…». Можно сразу скачать DEB на плату.
 2. Откройте **Win+I → Обновления → Центр обновлений → Проверить обновления системы**. Нажмите «Выбрать обновление OPPC…», укажите DEB и проверьте сумму. Подтвердите установку и перезагрузитесь.
@@ -70,7 +85,7 @@ Choose the country and time zone on step two. Check the local clock including se
 Press **Win+E**. Click once to open an item or right-click for actions. Star a folder to pin it. **Ctrl+T** opens a tab, **Ctrl+L** focuses the address and **Ctrl+F** filters the current folder. Copy and move files between tabs in the same window. Drives shows free space. Close open files before unmounting supported volumes.
 
 **Requirements**  
-Target board with 1 GB RAM, HDMI display, USB keyboard and mouse. A 16 GB or larger microSD card is recommended. Use an existing OPPC 2.4–2.6 Preview installation, an administrator password and internet access for dependencies. The optional USB updater needs Windows x64, .NET Framework 4.x and a USB drive.
+Target board with 1 GB RAM, HDMI display, USB keyboard and mouse. A 16 GB or larger microSD card is recommended. Use an existing OPPC 0.2.7 Alpha (armhf) installation, an administrator password and internet access for dependencies. The optional USB updater needs Windows x64, .NET Framework 4.x and a USB drive.
 
 1. Back up important files. Check SHA-256 before running the EXE. Select **Save desktop update to USB** or download the DEB directly on the board.
 2. Go to **Win+I → Updates → Update Center → Check system updates**. Select **Choose OPPC update**, verify the DEB checksum, confirm installation and restart.
@@ -91,7 +106,7 @@ During setup press **F2** to test both mouse buttons, **F5** to center the point
 按 **Win+E** 打开文件管理器。单击打开文件，右键显示操作菜单。点击星标收藏文件夹。**Ctrl+T** 打开新标签页，**Ctrl+L** 定位地址栏，**Ctrl+F** 筛选当前文件夹。支持在同一窗口的标签页之间复制和移动文件。「磁盘」显示可用空间。卸载支持的卷之前，请先关闭文件。
 
 **系统要求**  
-目标开发板配备 1 GB 内存，需要 HDMI 显示器、USB 键盘和鼠标。建议使用至少 16 GB 的 microSD 卡。更新需要已安装的 OPPC 2.4–2.6 Preview、管理员密码和网络连接。可选的 U 盘更新工具需要 Windows x64、.NET Framework 4.x 和 U 盘。
+目标开发板配备 1 GB 内存，需要 HDMI 显示器、USB 键盘和鼠标。建议使用至少 16 GB 的 microSD 卡。更新需要已安装的 OPPC 0.2.7 Alpha (armhf)、管理员密码和网络连接。可选的 U 盘更新工具需要 Windows x64、.NET Framework 4.x 和 U 盘。
 
 1. 备份重要文件，核对 SHA-256。运行 EXE，选择「将更新保存至 U 盘」，也可以在开发板上直接下载 DEB。
 2. 打开 **Win+I → 更新 → 更新中心 → 检查系统更新**。点击「选择 OPPC 更新包」，核对文件校验值，确认安装并重启。
@@ -102,24 +117,24 @@ During setup press **F2** to test both mouse buttons, **F5** to center the point
 ## Verify · Проверка · 校验
 
 ~~~powershell
-Get-FileHash .\OPPC-OS-v0.2.7-Alpha-OrangePi-PC.exe -Algorithm SHA256
+Get-FileHash .\OPPC-v0.2.8-Preview-OrangePi-PC.exe -Algorithm SHA256
 ~~~
 
 ~~~sh
-sha256sum OPPC-OS-v0.2.7-Alpha-Update.deb
+sha256sum OPPC-v0.2.8-Preview-armhf.deb
 dpkg-query -W lad-desktop
 ~~~
 
-Expected Debian package version **2.6-3**. The public version is **v0.2.7 Alpha**. Debian keeps the existing upgrade order from 2.6-1. The full installer embeds the image and DEB. The smaller USB edition only extracts the update package. [Image provenance and third-party components](COMPONENTS.md).
+Expected Debian package version **2.6-4~preview1**. The public version is **v0.2.8 Alpha Preview**. Debian keeps the existing upgrade order from 2.6-1. The full installer embeds the image and DEB. The smaller USB edition only extracts the update package. [Image provenance and third-party components](COMPONENTS.md).
 
 ## Tests and feedback
 
 [Build instructions](BUILD.md) · [Desktop](source/desktop) · [Windows installer](sd-installer) · [v0.2.6 Alpha · legacy 2.6 Preview](https://github.com/dsad123447/OPPC-OS/releases/tag/v2.6-preview)
 
-Run from the extracted source archive with Python 3.11.
+For the armhf release build see [Rust and ARM](PREVIEW-028.md#rust). To build the Python-only version, run from the source archive with Python 3.11.
 
 ~~~sh
-python3 source/build/package.py OPPC-OS-v0.2.7-Alpha-Update.deb
+python3 source/build/package.py desktop-python-all.deb
 python3 lab/desktop-test.py
 python3 lab/explorer-test.py
 python3 lab/locale-test.py source/desktop/usr

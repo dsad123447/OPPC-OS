@@ -1,5 +1,8 @@
 #!/bin/sh
 export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}" XCURSOR_SIZE="${XCURSOR_SIZE:-28}"
+if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/lad/cyberdeck" ]; then
+    export XCURSOR_SIZE=36 OPPC_REDUCE_MOTION=1
+fi
 xsetroot -cursor_name left_ptr >/dev/null 2>&1 || :
 if [ "$(id -un)" = oppc-init ]; then
     export GTK_THEME=Adwaita:dark

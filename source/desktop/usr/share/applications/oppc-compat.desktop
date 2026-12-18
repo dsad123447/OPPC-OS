@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Check CPU architecture
+Name[ru]=Проверка архитектуры программ
+Name[zh_CN]=检查程序架构
+Icon=system-search
+Exec=oppc-compat %f
+Categories=System;Utility;
+MimeType=application/vnd.debian.binary-package;application/x-executable;

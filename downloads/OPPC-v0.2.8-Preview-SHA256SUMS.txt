@@ -1,0 +1,6 @@
+11685fd7da3aea7784c8cff9ac61b1f207084baeb30716e6c633bbcf05d638dc  OPPC-v0.2.8-Preview-armhf.deb
+87cc863631faca40ccb22549e3a6eb260642653b5bf12c068f6cefde91f05889  OPPC-v0.2.8-Preview-Guide.txt
+781625e0aef0ab3615a12774003f50f0c3d00a26187d7e3b11e6b550e4211210  OPPC-v0.2.8-Preview-OrangePi-PC.exe
+dcb002e7eedca8640cb05e03f440ecb97d25a18906421498ea947074504b0465  OPPC-v0.2.8-Preview-Packages.csv
+8e05ecb9a72020f9c7073c654bd4d47dd776ddc804e91f34ea884cb054ead7b2  OPPC-v0.2.8-Preview-Source.zip
+09c50e5c4115c0f4bf28cbd4084a4f484ae2e640e61f171e578ceabf19de9d8e  OPPC-v0.2.8-Preview-USB.exe

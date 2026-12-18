@@ -1,0 +1,154 @@
+#!/usr/bin/python3
+import sys, glob, re
+sys.path.insert(0,"/usr/lib/lad")
+import gi
+gi.require_version("Gtk","3.0")
+from gi.repository import Gtk
+from oppc_i18n import t
+from visual import style,title
+try:
+    import gpiod
+    from gpiod.line import Direction,Value
+except ImportError:
+    gpiod=None
+
+class Panel(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="OPPC GPIO")
+        self.set_default_size(580,420)
+        style(self)
+        self.req=None
+        self.demo=0
+        self.chip=Gtk.ComboBoxText()
+        self.chip.append("demo",t("Демо без платы","Offline demo","离线演示"))
+        for path in sorted(glob.glob("/dev/gpiochip*")):
+            if re.fullmatch(r"/dev/gpiochip[0-9]+",path):
+                self.chip.append(path,path)
+        self.chip.set_active(0)
+        box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8,border_width=11)
+        self.add(box)
+        box.pack_start(title("GPIO  /  libgpiod"),False,False,0)
+        row=Gtk.Box(spacing=8)
+        row.pack_start(self.chip,True,True,0)
+        self.refresh=Gtk.Button(label=t("Обновить","Refresh","刷新"))
+        row.add(self.refresh)
+        box.pack_start(row,False,False,0)
+        self.model=Gtk.ListStore(int,str,str,str,bool)
+        self.view=Gtk.TreeView(model=self.model)
+        for i,col in enumerate([t("Смещение","Offset","偏移"),t("Линия","Line","线路"),t("Режим","Mode","模式"),t("Занята","In use","占用")]):
+            column=Gtk.TreeViewColumn(col,Gtk.CellRendererText(),text=i)
+            column.set_expand(True)
+            self.view.append_column(column)
+        scroll=Gtk.ScrolledWindow()
+        scroll.add(self.view)
+        box.pack_start(scroll,True,True,0)
+        self.msg=Gtk.Label(xalign=0,wrap=True,max_width_chars=55)
+        box.pack_start(self.msg,False,False,0)
+        actions=Gtk.Box(spacing=6)
+        self.buttons=[]
+        for label,cb in [(t("Читать","Read","读取"),self.read),("LOW",lambda *_:self.write(0)),("HIGH",lambda *_:self.write(1)),(t("Освободить","Release","释放"),self.release)]:
+            b=Gtk.Button(label=label)
+            b.connect("clicked",cb)
+            actions.pack_start(b,True,True,0)
+            self.buttons.append(b)
+        box.pack_start(actions,False,False,0)
+        self.chip.connect("changed",self.load)
+        self.refresh.connect("clicked",self.load)
+        self.view.get_selection().connect("changed",self.controls)
+        self.connect("destroy",self.stop)
+        self.load()
+
+    def selection(self):
+        model,it=self.view.get_selection().get_selected()
+        return model[it][0] if it is not None and not model[it][4] else None
+
+    def controls(self,*_):
+        held=self.req is not None
+        for w in (self.view,self.chip,self.refresh):w.set_sensitive(not held)
+        for i,b in enumerate(self.buttons):
+            b.set_sensitive(held if i==3 else self.selection() is not None and (i!=0 or not held))
+
+    def load(self,*_):
+        if self.req is not None:return
+        self.model.clear()
+        self.path=self.chip.get_active_id()
+        self.controls()
+        if self.path=="demo":
+            self.demo=0
+            for i in range(8):self.model.append((i,f"DEMO {i}","IN","demo" if i==7 else "",i==7))
+            self.msg.set_text(t("Демо. Контакты платы не меняются.","Simulation. Hardware is untouched.","模拟模式，不会改变硬件。"))
+            return
+        if not gpiod:
+            self.msg.set_text("libgpiod 2.x  ·  sudo apt install python3-libgpiod")
+            return
+        try:
+            with gpiod.Chip(self.path) as chip:
+                info=chip.get_info()
+                for n in range(info.num_lines):
+                    line=chip.get_line_info(n)
+                    self.model.append((n,line.name or "—",(t("Вход","Input","输入") if line.direction==Direction.INPUT else t("Выход","Output","输出")),(line.consumer or "●") if line.used else "",line.used))
+                self.msg.set_text(info.label+" · "+t("Offset — смещение линии, не номер ножки.","Offset is a line index, not a header pin.","偏移量不是排针编号。"))
+        except PermissionError:
+            self.model.clear()
+            self.msg.set_text(t("Нет доступа к контроллеру. Обратитесь к администратору.","No access to GPIO. Contact your administrator.","无权访问 GPIO，请联系管理员。"))
+        except (OSError,ValueError) as e:
+            self.model.clear()
+            self.msg.set_text(str(e))
+
+    def request(self,n,settings):
+        return gpiod.request_lines(self.path,consumer="OPPC GPIO",config={n:settings})
+
+    def read(self,*_):
+        n=self.selection()
+        if n is None or self.req is not None:return
+        try:
+            if self.path=="demo":v=self.demo
+            else:
+                with self.request(n,gpiod.LineSettings(direction=Direction.AS_IS)) as r:
+                    v=r.get_value(n).value
+            self.msg.set_text(f"{self.path}  /  {n}   →   {v}")
+        except (OSError,ValueError) as e:self.msg.set_text(str(e))
+
+    def write(self,v):
+        n=self.selection()
+        if n is None:return
+        target=f"{self.path}  /  offset {n}   →   "+("HIGH" if v else "LOW")
+        try:
+            if self.path=="demo":
+                self.req=True
+                self.demo=v
+            elif self.req is not None:
+                self.req.set_value(n,Value(v))
+            else:
+                dlg=Gtk.MessageDialog(transient_for=self,modal=True,message_type=Gtk.MessageType.WARNING,buttons=Gtk.ButtonsType.OK_CANCEL,text=target)
+                dlg.format_secondary_text(t("Проверьте распиновку и подключённую схему. Линия станет выходом. После освобождения уровень не гарантирован.","Check wiring and pin mapping before driving this output. Level after release is not guaranteed.","请先确认引脚与接线。此线路将设为输出，释放后电平不确定。"))
+                dlg.set_default_response(Gtk.ResponseType.CANCEL)
+                ok=dlg.run()==Gtk.ResponseType.OK
+                dlg.destroy()
+                if not ok or self.selection()!=n:return
+                self.req=self.request(n,gpiod.LineSettings(direction=Direction.OUTPUT,output_value=Value(v)))
+            index=self.view.get_selection().get_selected()[1]
+            if index is not None:
+                self.model[index][2]="HIGH" if v else "LOW"
+                self.model[index][3]="OPPC"
+            self.msg.set_text(target)
+        except (OSError,ValueError) as e:self.msg.set_text(str(e))
+        self.controls()
+
+    def close_request(self):
+        if self.req is not None and self.path!="demo":self.req.release()
+        self.req=None
+
+    def release(self,*_):
+        try:self.close_request()
+        except OSError as e:self.msg.set_text(str(e))
+        else:self.load()
+
+    def stop(self,*_):
+        self.close_request()
+        if Gtk.main_level():Gtk.main_quit()
+
+if __name__=="__main__":
+    panel=Panel()
+    panel.show_all()
+    Gtk.main()

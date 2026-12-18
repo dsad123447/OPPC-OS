@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Small screen mode
+Name[ru]=Режим небольшого экрана
+Name[zh_CN]=小屏模式
+Icon=video-display
+Exec=oppc-cyberdeck
+Categories=Settings;DesktopSettings;
