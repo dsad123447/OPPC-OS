@@ -9,6 +9,8 @@ Debian 13 / Armbian · Openbox · GTK 3 · Python 3 · Rust
 
 [Русский](#русский) · [English](#english) · [简体中文](#简体中文)
 
+[План 0.2.9 · Roadmap · 开发计划](ROADMAP.md) — OPPC Store, OPPC Bridge, Rust
+
 ### [Скачать установщик для microSD · Download the SD installer · 下载完整安装程序](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.8-preview/OPPC-v0.2.8-Preview-OrangePi-PC.exe)
 
 [USB updater](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.8-preview/OPPC-v0.2.8-Preview-USB.exe) · [Desktop DEB](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.8-preview/OPPC-v0.2.8-Preview-armhf.deb) · [Source and tests](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.8-preview/OPPC-v0.2.8-Preview-Source.zip) · [SHA-256](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.8-preview/OPPC-v0.2.8-Preview-SHA256SUMS.txt) · [Packages](https://github.com/dsad123447/OPPC-OS/releases/download/v0.2.8-preview/OPPC-v0.2.8-Preview-Packages.csv) · [Startup sound](./orbit.wav)
