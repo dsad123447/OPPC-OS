@@ -70,4 +70,4 @@ with tempfile.TemporaryDirectory() as tmp:
         first=dt.PANEL.stat().st_mtime_ns
         dt.write_panel()
         assert dt.PANEL.stat().st_mtime_ns==first
-print('OPPC OS v0.2.8 Alpha Preview tests passed')
+print('OPPC OS v0.2.9 Alpha Dev 3 tests passed')

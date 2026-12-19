@@ -1,0 +1,152 @@
+#!/usr/bin/python3
+import subprocess as sp,sys,threading,shutil
+sys.path.insert(0,"/usr/lib/lad")
+import gi
+gi.require_version("Gtk","3.0")
+from gi.repository import Gtk,GLib,Gio
+from oppc_i18n import t
+from desktop_tools import desktop_shortcut,modify_panel
+from visual import style,title
+import store
+
+PENDING=t("Проверка на плате ожидается","Board test pending","等待实机测试")
+TESTED=t("Проверено на плате","Tested on board","已通过实机测试")
+class Window(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="OPPC Store")
+        self.set_default_size(730,400)
+        style(self)
+        self.connect("destroy",lambda *_:Gtk.main_quit())
+        self.current={}
+        self.available={}
+        self.model=store.board()
+        self.arch="?"
+        self.busy=False
+        box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=7,border_width=12)
+        self.add(box)
+        box.pack_start(title(t("Магазин OPPC","OPPC Store","OPPC 应用商店")),False,False,0)
+        row=Gtk.Box(spacing=6)
+        box.pack_start(row,False,False,0)
+        self.search=Gtk.SearchEntry()
+        self.search.set_placeholder_text(t("Поиск","Search","搜索"))
+        self.search.connect("search-changed",self.draw_list)
+        row.pack_start(self.search,True,True,0)
+        self.category=Gtk.ComboBoxText()
+        for name in [t("Все","All","全部"),store.TOOLS,store.ART,store.MUSIC]:self.category.append_text(name)
+        self.category.set_active(0)
+        self.category.connect("changed",self.draw_list)
+        row.add(self.category)
+        self.preview=Gtk.CheckButton(label=t("На испытании","Testing","测试中"))
+        self.preview.connect("toggled",self.draw_list)
+        row.add(self.preview)
+        self.button(row,t("Обновить списки","Refresh lists","更新列表"),lambda:self.admin("update"))
+        self.message=Gtk.Label(xalign=0,wrap=True,max_width_chars=68)
+        self.message.set_selectable(True)
+        box.pack_start(self.message,False,False,0)
+        scroll=Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
+        box.pack_start(scroll,True,True,0)
+        self.list=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8)
+        scroll.add(self.list)
+        self.load()
+    def button(self,row,label,cb):
+        b=Gtk.Button(label=label)
+        b.connect("clicked",lambda _:cb())
+        row.add(b)
+        return b
+    def work(self,fn,done):
+        if self.busy:return
+        self.busy=True
+        self.message.set_text(t("Выполняется…","Working…","处理中…"))
+        self.list.set_sensitive(False)
+        def finish(value,error):
+            self.busy=False
+            self.list.set_sensitive(True)
+            if error:self.message.set_text(error)
+            else:done(value)
+            return False
+        def run():
+            try:v=fn()
+            except Exception as e:
+                msg=(getattr(e,"stderr","") or str(e)).strip()
+                GLib.idle_add(finish,None,t("Ошибка. Проверьте сеть и списки APT.","Check network and APT lists.","请检查网络和 APT 列表。")+" "+msg[-125:])
+            else:GLib.idle_add(finish,v,None)
+        threading.Thread(target=run,daemon=True).start()
+    def load(self,expect=None):
+        def loaded(result):
+            self.arch,self.current,self.available=result
+            self.draw_list()
+            if expect:
+                name,want=expect
+                if self.current.get(name)!=want:self.message.set_text(t("Изменения не применены. Проверьте вывод APT.","No change. Check APT output.","未更改，请查看 APT 输出。"))
+        self.work(lambda:(store.query("dpkg","--print-architecture").strip(),store.installed(),store.candidates()),loaded)
+    def admin(self,*args):
+        if self.busy:return
+        expect=None
+        if args[0] in ("store","uninstall"):expect=(args[1],args[2] if args[0]=="store" else None)
+        self.work(lambda:sp.call(["oppc-admin",*args]),lambda _:self.load(expect))
+    def draw_list(self,*_):
+        if self.busy:return
+        for row in self.list.get_children():row.destroy()
+        count=0
+        for pkg,(name,group,desc) in store.CATALOG.items():
+            version=self.available.get(pkg)
+            old=self.current.get(pkg)
+            ok=store.checked(pkg,version,self.arch,self.model)
+            if not (old or ok or self.preview.get_active()):continue
+            if self.category.get_active() and self.category.get_active_text()!=group:continue
+            if self.search.get_text().casefold() not in (name+" "+desc+" "+pkg).casefold():continue
+            count+=1
+            row=Gtk.Box(spacing=5,border_width=4)
+            self.list.pack_start(row,False,False,0)
+            text=name+"   ·   "+desc+"\n"+(version or "—")+"   ·   "+(TESTED if ok else PENDING)
+            label=Gtk.Label(label=text,xalign=0,wrap=True,max_width_chars=32)
+            row.pack_start(label,True,True,0)
+            if old:
+                self.button(row,t("Открыть","Open","打开"),lambda p=pkg:self.launch(p))
+                self.button(row,t("Ярлык","Shortcut","快捷方式"),lambda p=pkg:self.launch(p,"link"))
+                self.button(row,t("На панель","Pin","固定"),lambda p=pkg:self.launch(p,"pin"))
+                self.button(row,t("Удалить","Remove","卸载"),lambda p=pkg,v=old:self.remove(p,v))
+            if version and version!=old:
+                caption=t("Обновить","Update","更新") if old else t("Установить","Install","安装")
+                self.button(row,caption if ok else caption+"…",lambda p=pkg,v=version,k=ok:self.review(p,v,k))
+            elif not old:row.add(Gtk.Label(label=t("Нет в APT","Unavailable","不可用")))
+            self.list.pack_start(Gtk.Separator(),False,False,0)
+        if count:self.message.set_text(self.arch+("   ·   "+self.model if self.model!="?" else ""))
+        elif self.preview.get_active():self.message.set_text(t("Совпадений нет. Попробуйте другой запрос.","No matches. Try another search.","未找到匹配项。"))
+        else:self.message.set_text(t("Нет проверенных сборок по запросу. Включите «На испытании», чтобы увидеть кандидатов.","No verified matches. Enable Testing to see candidates.","暂无已验证的版本。启用测试中以查看候选应用。"))
+        self.list.show_all()
+    def confirm(self,text):
+        d=Gtk.MessageDialog(transient_for=self,modal=True,message_type=Gtk.MessageType.QUESTION,buttons=Gtk.ButtonsType.OK_CANCEL,text=text)
+        d.set_default_response(Gtk.ResponseType.CANCEL)
+        yes=d.run()==Gtk.ResponseType.OK
+        d.destroy()
+        return yes
+    def review(self,p,v,ok):
+        def ready(data):
+            n,size,space=data
+            summary=t("Пакетов / скачать / на диске","Packages / download / installed","软件包 / 下载 / 安装后大小")
+            msg=f"{p} {v}\n{summary}\n{n}  ·  {size/1048576:.1f} MiB  ·  {space/1048576:.1f} MiB"
+            self.message.set_text(msg)
+            if size+space>shutil.disk_usage("/").free:
+                self.message.set_text(t("Недостаточно места","Not enough space","空间不足"))
+            elif ok or self.confirm(PENDING+"\n"+msg):self.admin("store",p,v)
+        self.work(lambda:store.estimate(p,v),ready)
+    def remove(self,p,v):
+        if self.confirm(t("Удалить только этот пакет?","Remove this package only?","仅卸载此软件包？")+"\n"+p+" "+v):self.admin("uninstall",p,v)
+    def launch(self,p,action="open"):
+        try:
+            entry=store.launcher(p)
+            if not entry:raise ValueError(p)
+            if action=="link":desktop_shortcut(entry)
+            elif action=="pin":modify_panel(entry)
+            else:Gio.DesktopAppInfo.new_from_filename(str(entry)).launch([],None)
+            self.message.set_text(t("Готово","Done","完成"))
+        except Exception as e:self.message.set_text(str(e)[:130])
+
+if __name__=="__main__":
+    win=Window()
+    if len(sys.argv)==3 and sys.argv[1]=="--find":
+        win.search.set_text(sys.argv[2][:60])
+    win.show_all()
+    Gtk.main()

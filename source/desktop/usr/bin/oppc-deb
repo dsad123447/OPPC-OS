@@ -1,37 +1,64 @@
-#!/bin/bash
-. /usr/lib/lad/i18n.sh
-set -eu
-file=${1:-}
-if [[ -z "$file" ]]; then file=$(zenity --file-selection --file-filter='*.deb') || exit 0; fi
-file=$(realpath -- "$file")
-if [[ ! -f "$file" || "$file" != *.deb ]] || ! dpkg-deb -f "$file" Package >/dev/null; then
- zenity --error --text="$(tr_ui 'Ошибка чтения пакета Debian' 'Invalid Debian package' 'Debian 软件包无效')"; exit 1
-fi
-field(){ dpkg-deb -f "$file" "$1"; }
-arch=$(dpkg --print-architecture)
-target=$(field Architecture)
-name=$(field Package)
-if [[ "$target" != all && "$target" != "$arch" || "$arch" == armhf && "$name" == steam* ]]; then
- zenity --error --no-markup --title='OPPC · DEB' --text="$(tr_ui Несовместимо Incompatible 不兼容)
-$name · $target
-OPPC · $arch"; exit 1
-fi
-size=$(field Installed-Size)
-if [[ "$size" =~ ^[0-9]+$ ]] && ((size > $(df -Pk / | awk 'END{print $4}'))); then
- zenity --error --text="$(tr_ui 'Недостаточно места' 'Not enough space' '可用空间不足')"; exit 1
-fi
-zenity --question --no-markup --title='OPPC · DEB' --width=430 --text="$name    $(field Version)
-$target    $size KiB
+#!/usr/bin/python3
+import sys,os,hashlib,shutil,subprocess as sp
+from pathlib import Path
+sys.path.insert(0,"/usr/lib/lad")
+from bridge import target,explain
+from oppc_i18n import t
 
-$(field Description | head -c 300)
+def dialog(kind,text,*options):
+    return sp.call(["zenity","--"+kind,"--title=OPPC · DEB","--no-markup","--width=480","--text="+text,*options])==0
 
-$(tr_ui 'Устанавливайте только пакеты из доверенных источников. APT проверит зависимости.' 'Install only trusted packages. APT will check dependencies.' '请只安装来自可信来源的软件包。APT 将检查依赖关系。')" --ok-label="$(tr_ui 'Далее' Continue '继续')" || exit 0
-scan=$(zenity --list --title='OPPC · ClamAV' --column=ID --column="$(tr_ui 'Действие' Action '操作')" --hide-column=1 --print-column=1 scan "$(tr_ui 'Проверить и установить' 'Scan and install' '扫描后安装')" skip "$(tr_ui 'Установить без проверки' 'Install without scanning' '跳过扫描并安装')") || exit 0
-if [[ "$scan" = scan ]]; then
- set -o pipefail
- if ! nice -n 15 clamscan --alert-exceeds-max -- "$file" |& zenity --progress --pulsate --auto-close --title=ClamAV; then
-    zenity --error --text="$(tr_ui 'Проверка не пройдена' 'Scan failed' '扫描未通过')"; exit 1
- fi
-elif [[ "$scan" != skip ]]; then exit 0
-fi
-exec oppc-admin install "$file"
+def restore():
+    from gi.repository import Gio
+    app=Gio.DesktopAppInfo.new("oppc-deb.desktop")
+    if not app:raise ValueError("oppc-deb.desktop")
+    mime="application/vnd.debian.binary-package"
+    app.set_as_default_for_type(mime)
+    current=Gio.AppInfo.get_default_for_type(mime,False)
+    if not current or current.get_id()!=app.get_id():raise ValueError(mime)
+    dialog("info",t("Установщик OPPC назначен для DEB. Если браузер запомнил архиватор, выберите в нём системное приложение.","OPPC is now the DEB installer. Choose the system default if the browser remembers another app.","已设置 OPPC 安装程序。请在浏览器中选择系统默认应用。"))
+
+def main():
+    if sys.argv[1:]==["--restore"]:return restore()
+    if len(sys.argv)>1:path=Path(sys.argv[1]).absolute()
+    else:
+        pick=sp.run(["zenity","--file-selection","--file-filter=*.deb *.DEB"],capture_output=True,text=True)
+        if pick.returncode:return
+        path=Path(pick.stdout.rstrip("\n")).absolute()
+    if not path.is_file() or path.suffix.lower()!=".deb":raise ValueError(path.name)
+    def field(key):
+        return sp.check_output(["dpkg-deb","-f",path,key],text=True,timeout=12,stderr=sp.DEVNULL).strip()
+    arch=sp.check_output(["dpkg","--print-architecture"],text=True).strip()
+    with path.open("rb") as f:digest=hashlib.file_digest(f,"sha256").hexdigest()
+    cpu=target(path)
+    name=field("Package")
+    if not name:raise ValueError(path.name)
+    if cpu not in ("all",arch) or (name=="steam-launcher" and arch=="armhf"):
+        msg=explain(cpu,arch)
+        if name=="steam-launcher" and arch=="armhf":
+            msg=t("Этот клиент Steam рассчитан на ПК x86. Orange Pi PC использует 32-битный ARM. Установка недоступна.","This Steam client targets x86 PCs. Orange Pi PC uses 32-bit ARM. Installation unavailable.","此 Steam 客户端适用于 x86 电脑。Orange Pi PC 使用 32 位 ARM，无法安装。")
+        if dialog("question",f"{name} · {cpu}\nOPPC · {arch}\n\n{msg}","--default-cancel","--ok-label=OPPC Store"):
+            sp.Popen(["oppc-store","--find",name])
+        return
+    if name!=field("Package") or cpu!=field("Architecture"):raise ValueError(path.name)
+    size=field("Installed-Size")
+    if size.isdigit() and int(size)*1024+path.stat().st_size>shutil.disk_usage("/").free:
+        return dialog("error",t("Недостаточно места","Not enough space","可用空间不足"))
+    deps=field("Depends") or "—"
+    question=f"{name}  {field('Version')} · {cpu} · {size or '?'} KiB\n{path}\n\n{field('Description')[:240]}\n\n"+t("Зависимости","Dependencies","依赖")+f"\n{deps[:300]}\n\n"+t("Локальный файл. Устанавливайте только из доверенных источников. APT проверит зависимости.","Local file. Install only from trusted sources. APT will check dependencies.","本地文件。请只安装来自可信来源的软件包。APT 将检查依赖。")
+    if not dialog("question",question,"--default-cancel","--ok-label="+t("Далее","Continue","继续")):return
+    scan=sp.run(["zenity","--list","--title=OPPC · ClamAV","--column=ID","--column="+t("Действие","Action","操作"),"--hide-column=1","--print-column=1","scan",t("Проверить и установить","Scan and install","扫描后安装"),"skip",t("Установить без проверки","Install without scanning","跳过扫描并安装")],text=True,capture_output=True)
+    if scan.returncode:return
+    if scan.stdout.strip()=="scan":
+        with sp.Popen(["nice","-n","15","clamscan","--alert-exceeds-max","--",path],stdout=sp.PIPE,stderr=sp.STDOUT) as proc:
+            progress=sp.call(["zenity","--progress","--pulsate","--auto-close","--title=ClamAV"],stdin=proc.stdout)
+            proc.stdout.close()
+            if progress or proc.wait():return dialog("error",t("Проверка не пройдена","Scan failed","扫描未通过"))
+    elif scan.stdout.strip()!="skip":return
+    os.execlp("oppc-admin","oppc-admin","install",str(path),digest)
+
+if __name__=="__main__":
+    try:main()
+    except Exception as e:
+        dialog("error",t("Не удалось открыть пакет или применить настройку","Cannot open package or apply setting","无法打开软件包或应用设置")+"\n"+str(e)[:200])
+        sys.exit(1)

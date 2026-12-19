@@ -1,0 +1,16 @@
+#!/usr/bin/python3 -I
+"""Stage the reviewed bytes under a fixed .deb name, even for uppercase .DEB."""
+import hashlib,os,sys,tempfile,subprocess as sp
+from pathlib import Path
+src,digest=sys.argv[1:]
+with tempfile.TemporaryDirectory(dir="/var/tmp") as tmp:
+    target=Path(tmp)/"local.deb"
+    with target.open("xb") as out:
+        sp.run(["/usr/sbin/runuser","-u",os.environ["SUDO_USER"],"--","/usr/bin/cat","--",src],stdout=out,check=True)
+    with target.open("rb") as f:
+        if hashlib.file_digest(f,"sha256").hexdigest()!=digest:sys.exit("File changed. Reopen the package.")
+    arch=sp.check_output(["dpkg-deb","-f",target,"Architecture"]).strip()
+    if arch not in (b"all",sp.check_output(["dpkg","--print-architecture"]).strip()):sys.exit("Wrong architecture")
+    target.chmod(0o644)
+    Path(tmp).chmod(0o711)
+    sys.exit(sp.call(["apt","--no-remove","install",str(target)]))

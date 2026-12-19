@@ -12,7 +12,7 @@ sys.path.insert(0, "/usr/lib/lad")
 from desktop_tools import desktop_shortcut, modify_panel, panel_pins
 
 PINS = Path(os.environ.get("XDG_CONFIG_HOME", Path.home()/".config"))/"lad"/"pins.json"
-DEFAULTS = ["oppc-updates.desktop", "oppc-home.desktop", "lad-settings.desktop", "oppc-apps.desktop", "firefox-esr.desktop", "thunar.desktop", "org.xfce.mousepad.desktop", "debian-xterm.desktop"]
+DEFAULTS = ["oppc-store.desktop", "oppc-updates.desktop", "oppc-home.desktop", "lad-settings.desktop", "oppc-apps.desktop", "firefox-esr.desktop", "thunar.desktop", "org.xfce.mousepad.desktop", "debian-xterm.desktop"]
 from oppc_i18n import t, error_text
 
 TOOLS = [

@@ -5,8 +5,8 @@ using System.Security.Cryptography;
 
 namespace LadSD {
     internal static class Update {
-        public const string Hash="11685fd7da3aea7784c8cff9ac61b1f207084baeb30716e6c633bbcf05d638dc";
-        public const string FileName="OPPC-v0.2.8-Preview-armhf.deb";
+        public const string Hash="492ee2a373ce9ce525c995f2ee179ec1f31c70477b5c19305101f0d35319e9aa";
+        public const string FileName="OPPC-v0.2.9-Dev3-armhf.deb";
         static string Digest(Stream data) {
             using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(data)).Replace("-","").ToLowerInvariant();
         }

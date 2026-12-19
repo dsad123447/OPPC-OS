@@ -1,0 +1,38 @@
+#!/usr/bin/python3 -I
+"""Optional, explicit user-mode interpreters. Inspecting a file never calls this."""
+import os,sys,shutil
+from pathlib import Path
+sys.path.insert(0,"/usr/lib/lad")
+from bridge import target,NATIVE
+from oppc_i18n import t
+def engines(path):
+    with path.open('rb') as f:
+        if f.read(4)!=b'\x7fELF':return {}
+    if target(path)!='i386':return {}
+    found={}
+    if NATIVE.is_file() and path.stat().st_size<=1024*1024:
+        found['tiny86']=[str(NATIVE),'tiny86']
+    for name in ('box86','qemu-i386'):
+        exe=shutil.which(name,path='/usr/local/bin:/usr/bin')
+        if exe:found[name]=[exe]
+    return found
+def main():
+    if len(sys.argv)!=3:sys.exit("oppc-runner --list|tiny86|box86|qemu-i386 FILE")
+    mode=sys.argv[1]
+    path=Path(sys.argv[2]).resolve(strict=True)
+    if not path.is_file():sys.exit(2)
+    choices=engines(path)
+    if mode=="--list":
+        print(*choices,sep="\n")
+        return
+    if mode not in choices:sys.exit(t("Среда недоступна или формат не поддерживается","Unavailable engine or format","运行环境或格式不受支持"))
+    if os.geteuid()==0:sys.exit("Run as a desktop user")
+    if mode!="tiny86":
+        if not sys.stdin.isatty():sys.exit("Interactive terminal required")
+        print(t("Программа получит доступ к вашим файлам. Продолжить?","This application can access your files. Continue?","此程序可以访问您的文件。继续吗？"))
+        if input("[yes/N] ").strip()!="yes":return
+    cmd=choices[mode]
+    os.execv(cmd[0],cmd+[str(path)])
+if __name__=="__main__":
+    try:main()
+    except (ValueError,KeyError,OSError) as e:sys.exit(str(e) or "Unknown format")

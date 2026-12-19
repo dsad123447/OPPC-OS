@@ -1,41 +1,38 @@
 #!/usr/bin/python3
-import sys,subprocess as sp,os,stat
+import os,sys,subprocess as sp
 from pathlib import Path
 sys.path.insert(0,"/usr/lib/lad")
+from bridge import target,explain,NATIVE
 from oppc_i18n import t
 
-def target(path):
-    if not stat.S_ISREG(path.stat().st_mode):raise ValueError()
-    with path.open('rb') as f:header=f.read(64)
-    if header.startswith(b'!<arch>\n'):
-        return sp.check_output(['dpkg-deb','-f',str(path.resolve()),'Architecture'],
-                               text=True,timeout=5,stderr=sp.DEVNULL).strip()
-    if len(header)<52 or header[:4]!=b'\x7fELF' or header[5]!=1:raise ValueError()
-    machine=int.from_bytes(header[18:20],'little')
-    if machine==40 and header[4]==1:
-        flags=int.from_bytes(header[36:40],'little')
-        if flags&1024:return 'armhf'
-        if flags&512:return 'armel'
-        return 'ARM32 · ABI ?'
-    return {(2,62):'amd64',(1,3):'i386',(2,183):'arm64',(2,243):'riscv64'}[header[4],machine]
-
 def main():
+    if sys.argv[1:2]==['--tiny86']:
+        if len(sys.argv)!=3 or not NATIVE.is_file():return 2
+        os.execv(NATIVE,[str(NATIVE),"tiny86",sys.argv[2]])
     if len(sys.argv)>1:path=Path(sys.argv[1])
     else:
-        ask=sp.run(['zenity','--file-selection','--title=OPPC · ELF / DEB'],capture_output=True,text=True)
+        ask=sp.run(['zenity','--file-selection','--title=OPPC Bridge · ELF / DEB / EXE'],capture_output=True,text=True)
         if ask.returncode:return
         path=Path(ask.stdout.rstrip('\n'))
     arch=sp.check_output(['dpkg','--print-architecture'],text=True).strip()
     try:cpu=target(path)
-    except (OSError,ValueError,KeyError,sp.SubprocessError):
-        cpu='?'
-    if cpu in (arch,'all'):
-        msg=t("Архитектура подходит. Зависимости и запуск не проверялись.","Architecture matches. Dependencies and startup are untested.","架构匹配。依赖和运行情况尚未检查。")
-    elif '?' in cpu:
-        msg=t("Не удалось определить совместимость ELF или DEB.","Could not determine ELF or DEB compatibility.","无法确定 ELF 或 DEB 兼容性。")
-    else:
-        msg=t("Другая архитектура. Ищите сборку для","Different architecture. Look for a build for","架构不同。请选择此版本")+f" {arch}."
-    text=f"{path.name}  ·  {cpu}\nOPPC  ·  {arch}\n\n{msg}"
-    if os.getenv("DISPLAY"):sp.run(['zenity','--info','--no-markup','--title=OPPC · ELF / DEB','--text='+text])
+    except (OSError,ValueError,KeyError,sp.SubprocessError):cpu='?'
+    text=f"{path.name}  ·  {cpu}\nOPPC  ·  {arch}\n\n{explain(cpu,arch)}"
+    if cpu=="i386" and path.suffix.lower()!=".deb":
+        runner="/usr/bin/oppc-runner"
+        options=sp.run([runner,"--list",str(path)],text=True,capture_output=True).stdout.split()
+        if options:
+            text+="\n\n"+t("Доступны по запросу","Available on demand","按需运行")+" · "+", ".join(options)
+            if "tiny86" in options:
+                text+="\n"+t("Tiny86 поддерживает только небольшие статические примеры.","Tiny86 supports only small static examples.","Tiny86 仅支持小型静态示例。")
+            if os.getenv("DISPLAY"):
+                text+="\n"+t("Запускайте только доверенные файлы.","Run only trusted files.","仅运行可信文件。")
+                if sp.call(["zenity","--question","--title=OPPC Bridge","--default-cancel","--no-markup","--text="+text,"--ok-label="+t("Выбрать среду…","Choose runtime…","选择运行环境…")])==0:
+                    choice=sp.run(["zenity","--list","--title=OPPC Bridge","--column=Runtime",*options],text=True,capture_output=True)
+                    engine=choice.stdout.strip()
+                    if choice.returncode==0 and engine in options:
+                        sp.Popen(["xterm","-hold","-T","OPPC Bridge","-e",runner,engine,str(path.resolve())])
+                return
+    if os.getenv("DISPLAY"):sp.run(['zenity','--info','--no-markup','--title=OPPC Bridge','--text='+text])
     else:print(text)
-if __name__=="__main__":main()
+if __name__=="__main__":sys.exit(main())

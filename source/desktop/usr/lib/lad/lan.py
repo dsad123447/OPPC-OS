@@ -8,7 +8,7 @@ PORT=18443
 MAX=64*1024*1024
 def release_name(version):
     # The upgrade sequence must sort above legacy 2.6-1 on Debian.
-    return {"2.6-4~preview1":"v0.2.8 Alpha Preview","2.6-2":"v0.2.6 Alpha","2.6-3":"v0.2.7 Alpha"}.get(version,version)
+    return {"2.6-5~dev3":"v0.2.9 Alpha Dev 3","2.6-5~dev2":"v0.2.9 Alpha Dev 2","2.6-4~preview1":"v0.2.8 Alpha Preview","2.6-2":"v0.2.6 Alpha","2.6-3":"v0.2.7 Alpha"}.get(version,version)
 def address(value):
     ip=ipaddress.IPv4Address(value)
     if ip not in ipaddress.IPv4Network("192.168.1.0/24") or int(ip)%256 in (0,255):
@@ -43,7 +43,7 @@ def get(host,resource,limit,token=None):
         if len(body)!=n:raise ValueError("Incomplete download")
         return body
     finally:connection.close()
-def verify(envelope):
+def signed_payload(envelope,public_key):
     if not 1<=len(envelope)<=8192:raise ValueError("Invalid manifest size")
     wrapper=json.loads(envelope)
     if type(wrapper)!=dict or set(wrapper)!={"data","signature"}:raise ValueError("Invalid envelope")
@@ -53,10 +53,12 @@ def verify(envelope):
     with tempfile.TemporaryDirectory() as tmp:
         path=Path(tmp)/"signature"
         path.write_bytes(sig)
-        result=sp.run(["/usr/bin/openssl","dgst","-sha256","-verify",str(TRUST/"release.pem"),"-signature",str(path)],
+        result=sp.run(["/usr/bin/openssl","dgst","-sha256","-verify",str(public_key),"-signature",str(path)],
                       input=msg,stdout=sp.DEVNULL,stderr=sp.DEVNULL,timeout=15)
         if result.returncode:raise ValueError("OPPC signature mismatch")
-    m=json.loads(msg)
+    return json.loads(msg)
+def verify(envelope):
+    m=signed_payload(envelope,TRUST/"release.pem")
     if (m.get("format")!=1 or m.get("package")!="lad-desktop" or m.get("architecture")!="all"
         or not re.fullmatch(r"\d+\.\d+(\.\d+)?-\d+",m["version"])
         or not re.fullmatch("[a-f0-9]{64}",m["sha256"])

@@ -6,6 +6,7 @@ gi.require_version("Gtk","3.0")
 from gi.repository import Gtk,GLib
 sys.path.insert(0,"/usr/lib/lad")
 import lan
+import github_updates as github
 from desktop_tools import save,STATE
 from oppc_i18n import t, error_text
 def read(*cmd):return sp.check_output(cmd,text=True,stderr=sp.DEVNULL,timeout=20).strip()
@@ -32,7 +33,7 @@ class Center(Gtk.Window):
         self.connect("destroy",lambda *_:Gtk.main_quit())
         box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12)
         self.tmp=None
-        self.set_default_size(565,540)
+        self.set_default_size(565,400)
         outer=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8)
         self.add(outer)
         scroll=Gtk.ScrolledWindow()
@@ -54,6 +55,21 @@ class Center(Gtk.Window):
             w.connect("clicked",lambda *_:fn())
             self.buttons.append(w)
             box.add(w)
+        info(t("GitHub  ·  Обновления рабочего стола напрямую на плату","GitHub  ·  Desktop updates directly on this device","GitHub  ·  直接在此设备上更新桌面"))
+        self.preview=Gtk.CheckButton(label=t("Включать предварительные выпуски","Include prereleases","包含预发布版本"))
+        try:previews=(STATE/"github-preview").read_text().strip()=="1"
+        except OSError:previews="~" in self.current
+        self.preview.set_active(previews)
+        self.preview.connect("toggled",self.preview_changed)
+        self.buttons.append(self.preview)
+        box.add(self.preview)
+        button(t("Проверить обновления на GitHub","Check GitHub for updates","检查 GitHub 更新"),self.check_github)
+        self.progress=Gtk.ProgressBar(show_text=True)
+        self.progress.set_no_show_all(True)
+        box.add(self.progress)
+        info(t("Скачивается только пакет OPPC. Перед установкой проверяется подпись.","Only the OPPC package is downloaded. Its signature is checked before installation.","仅下载 OPPC 软件包，安装前会验证签名。"))
+        box.add(Gtk.Separator())
+        lan_start=len(self.buttons)
         info(t("Сервер обновлений на ПК • IPv4","Update server on PC • IPv4", "电脑上的更新服务器 • IPv4"))
         self.host=Gtk.Entry()
         try:value=(STATE/"server").read_text().strip()
@@ -74,9 +90,9 @@ class Center(Gtk.Window):
             self.buttons.append(w)
             box.add(w)
         if not all((lan.TRUST/x).is_file() for x in ("release.pem","tls.sha256")):
-            for w in self.buttons:w.set_sensitive(False)
-            self.buttons.clear()
-            info(t("Сервер не привязан. Используйте локальный пакет или установите ключи доверенного сервера в /etc/oppc/updates.","No paired server. Use a local package or provision server keys in /etc/oppc/updates.", "尚未配对服务器。请使用本地软件包，或将受信任服务器的密钥放入 /etc/oppc/updates。"))
+            for w in self.buttons[lan_start:]:w.set_sensitive(False)
+            del self.buttons[lan_start:]
+            info(t("Сервер на ПК не привязан. GitHub и локальные пакеты доступны независимо.","No paired PC. GitHub and local packages still work.", "尚未配对电脑。仍可使用 GitHub 和本地软件包。"))
         info(t("При согласии после проверки этот ПК получит случайный код профиля на день UTC. ПК видит IP. Счётчик хранит коды в памяти до полуночи UTC или остановки. Отключение прекращает отправку.",
                "If enabled, a successful check sends a random daily profile code to this PC. It sees your IP. Codes stay in memory until UTC midnight or shutdown. Uncheck to stop sending.", "启用后，每次成功检查更新时，服务器都会收到一个每天按 UTC 时间更换的随机用户代码。服务器可见设备 IP。代码仅保存在内存中，直到 UTC 午夜或服务器关闭。取消勾选即可停止发送。"))
         box.add(Gtk.Separator())
@@ -88,6 +104,20 @@ class Center(Gtk.Window):
         button(t("Обновить пакеты системы…","Upgrade system packages…", "升级系统软件包…"),lambda:self.start("upgrade"))
 
         self.show_all()
+    def preview_changed(self,w):
+        try:save(STATE/"github-preview","1" if w.get_active() else "0")
+        except OSError as e:self.status.set_text(error_text(e))
+    def check_github(self):
+        previews=self.preview.get_active()
+        self.refresh()
+        current=self.current
+        self.status.set_text(t("Ищем подписанный выпуск на GitHub…","Checking signed GitHub releases…","正在检查 GitHub 已签名版本…"))
+        self.worker(lambda:github.check(current,previews),lambda result:self.offer(result,True),True)
+        return False
+    def advance(self,done,total):
+        self.progress.set_fraction(done/total)
+        self.progress.set_text(f"{done*100//total}%   ·   {(done+1023)//1024} / {(total+1023)//1024} KiB")
+        return False
     def identify(self,*_):
         self.ip.set_text(t("IP платы для доступа на ПК   ","Board IP for PC access   ", "在电脑上允许访问所需的开发板 IP   ")+lan.local_ip(self.host.get_text().strip()))
     def remember(self):
@@ -109,13 +139,18 @@ class Center(Gtk.Window):
             w.handler_unblock_by_func(self.option)
             self.status.set_text(error_text(e))
     def finish(self,message):
+        self.progress.hide()
         if self.tmp:self.tmp.cleanup();self.tmp=None
         for w in self.buttons:w.set_sensitive(True)
         self.status.set_text(message)
-    def worker(self,job,callback):
+    def worker(self,job,callback,online=False):
         def run():
             try:GLib.idle_add(callback,job())
             except Exception as e:
+                if online:
+                    detail=error_text(e) if isinstance(e,ValueError) else t("Проверьте интернет, дату и время на плате.","Check the internet connection and device clock.","请检查网络连接和系统时间。")
+                    GLib.idle_add(self.finish,"GitHub · "+detail[:200])
+                    return
                 GLib.idle_add(self.finish,t("Ошибка обновления. Проверьте сервер и доступ платы. ","Check the server and board access. ", "更新失败。请检查服务器和开发板的访问权限。 ")+error_text(e))
         for w in self.buttons:w.set_sensitive(False)
         threading.Thread(target=run,daemon=True).start()
@@ -128,26 +163,34 @@ class Center(Gtk.Window):
             lan.report(host,STATE)
             return host,m,raw
         self.worker(job,self.offer)
-    def offer(self,result):
+    def offer(self,result,online=False):
         host,m,raw=result
         if not m:
             self.finish(t("Установлена актуальная версия OPPC.","OPPC is up to date.", "OPPC 已是最新版本。"))
             return
-        dialog=Gtk.MessageDialog(transient_for=self,modal=True,buttons=Gtk.ButtonsType.CANCEL,text="OPPC   "+lan.release_name(self.current)+" → "+lan.release_name(m["version"]))
-        dialog.format_secondary_text(m["notes"]+"\n\n"+str((m["size"]+1023)//1024)+" KiB")
+        dialog=Gtk.MessageDialog(transient_for=self,modal=True,buttons=Gtk.ButtonsType.CANCEL,text="OPPC   "+lan.release_name(self.current)+" → "+(m["tag"] if online else lan.release_name(m["version"])))
+        channel=t("Предварительный выпуск","Prerelease","预发布版本") if m.get("prerelease") else t("Основной выпуск","Release","正式版本")
+        prefix="GitHub · "+channel+" · "+m["version"]+"\n\n" if online else ""
+        dialog.format_secondary_text(prefix+m["notes"]+"\n\n"+str((m["size"]+1023)//1024)+" KiB")
         dialog.add_button(t("Скачать и установить","Download and install", "下载并安装"),Gtk.ResponseType.OK)
         ok=dialog.run()==Gtk.ResponseType.OK
         dialog.destroy()
         if not ok:self.finish(t("Отменено","Cancelled", "已取消"));return
         self.status.set_text(t("Загрузка и проверка…","Downloading and verifying…", "正在下载并验证…"))
+        if online:
+            self.advance(0,m["size"])
+            self.progress.show()
         def job():
             self.tmp=tempfile.TemporaryDirectory()
             path=Path(self.tmp.name)/"oppc.deb"
-            lan.download(host,raw,path)
+            if online:
+                github.download(host,raw,path,lambda n,total:GLib.idle_add(self.advance,n,total))
+            else:lan.download(host,raw,path)
             new,digest=inspect(path,self.current)
+            if digest!=m["sha256"]:raise ValueError("OPPC SHA-256 mismatch")
             if new!=m["version"]:raise ValueError("Version mismatch")
-            return "lan-update",str(path),digest,base64.b64encode(raw).decode("ascii")
-        self.worker(job,lambda args:self.start(*args))
+            return ("github-update" if online else "lan-update"),str(path),digest,base64.b64encode(raw).decode("ascii")
+        self.worker(job,lambda args:self.start(*args),online)
     def refresh(self):
         self.current=version()
         self.title.set_markup("<big><b>OPPC OS   "+GLib.markup_escape_text(lan.release_name(self.current))+"</b></big>")
@@ -169,6 +212,7 @@ class Center(Gtk.Window):
         dialog.destroy()
         if ok:self.start("desktop-update",path,digest)
     def start(self,*args):
+        self.progress.hide()
         try:self.proc=sp.Popen(["oppc-admin",*args])
         except OSError as e:self.finish(error_text(e));return
         for b in self.buttons:b.set_sensitive(False)
@@ -181,11 +225,12 @@ class Center(Gtk.Window):
         self.finish("")
         previous=self.current
         self.refresh()
-        if result or (self.action in ("desktop-update","lan-update") and previous==self.current):
+        if result or (self.action in ("desktop-update","lan-update","github-update") and previous==self.current):
             self.status.set_text(t("Изменения не подтверждены. Проверьте сообщения APT.","Changes not confirmed. Check APT output.", "无法确认更改。请检查 APT 输出。"))
         else:self.status.set_text(t("Готово. После установки обновлений перезагрузите устройство.","Done. Restart after installing updates.", "操作完成。安装更新后请重启设备。"))
         return False
 
 if __name__=="__main__":
     center=Center()
+    if "--github" in sys.argv:GLib.idle_add(center.check_github)
     Gtk.main()

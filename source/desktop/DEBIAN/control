@@ -1,11 +1,11 @@
 Package: lad-desktop
-Version: 2.6-4~preview1
-X-OPPC-Release: v0.2.8 Alpha Preview
+Version: 2.6-5~dev3
+X-OPPC-Release: v0.2.9 Alpha Dev 3
 Architecture: all
 Maintainer: OPPC Desktop <maintainer@localhost>
 Section: x11
 Priority: optional
-Depends: python3-libgpiod (>= 2), tzdata, iso-codes, systemd-timesyncd, locales, fonts-wqy-zenhei, hicolor-icon-theme, libfm-modules, ntfs-3g, firefox-esr-l10n-zh-cn, gir1.2-lightdm-1, openssl, sudo, openbox, tint2, lightdm, lightdm-gtk-greeter, xserver-xorg-core, xserver-xorg-input-libinput, x11-xserver-utils, x11-utils, dbus-x11, python3-gi, gir1.2-gtk-3.0, firefox-esr, firefox-esr-l10n-ru, thunar, thunar-archive-plugin, pcmanfm, gvfs, udisks2, xterm, mousepad, xarchiver, 7zip, zip, unzip, tar, xz-utils, mpv, yt-dlp, xfce4-screenshooter, xfce4-taskmanager, xfce4-notifyd, network-manager-gnome, network-manager, pulseaudio, pulseaudio-utils, pavucontrol, xdg-user-dirs, xdg-utils, wmctrl, xdotool, fonts-dejavu-core, adwaita-icon-theme, librsvg2-common, xkb-data, libgl1-mesa-dri, x11-xkb-utils, lxpolkit, xsecurelock, alsa-utils, zenity, libnotify-bin
+Depends: ca-certificates, python3-libgpiod (>= 2), tzdata, iso-codes, systemd-timesyncd, locales, fonts-wqy-zenhei, hicolor-icon-theme, libfm-modules, ntfs-3g, firefox-esr-l10n-zh-cn, gir1.2-lightdm-1, openssl, sudo, openbox, tint2, lightdm, lightdm-gtk-greeter, xserver-xorg-core, xserver-xorg-input-libinput, x11-xserver-utils, x11-utils, dbus-x11, python3-gi, gir1.2-gtk-3.0, firefox-esr, firefox-esr-l10n-ru, thunar, thunar-archive-plugin, pcmanfm, gvfs, udisks2, xterm, mousepad, xarchiver, 7zip, zip, unzip, tar, xz-utils, mpv, yt-dlp, xfce4-screenshooter, xfce4-taskmanager, xfce4-notifyd, network-manager-gnome, network-manager, pulseaudio, pulseaudio-utils, pavucontrol, xdg-user-dirs, xdg-utils, wmctrl, xdotool, fonts-dejavu-core, adwaita-icon-theme, librsvg2-common, xkb-data, libgl1-mesa-dri, x11-xkb-utils, lxpolkit, xsecurelock, alsa-utils, zenity, libnotify-bin
 Recommends: xcape, clamav, clamav-freshclam
 Description: OPPC lightweight trilingual desktop session for Linux
  Openbox desktop with a searchable GTK application menu, taskbar, window

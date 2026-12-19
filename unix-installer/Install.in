@@ -1,0 +1,185 @@
+#!/bin/bash
+# OPPC removable-media installer. Bash 3.2 (macOS) or newer.
+set -euo pipefail
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export PATH
+unset CDPATH
+umask 077
+lang=${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}
+export LC_ALL=C
+tr3() { case "$lang" in ru*) printf '%s\n' "$1";; zh*) printf '%s\n' "$3";; *) printf '%s\n' "$2";; esac; }
+fail() { tr3 "$@" >&2; exit 1; }
+stop() { fail "Операция остановлена. Проверьте карту и права доступа." "Stopped. Check media and permissions." "操作已停止，请检查存储卡和权限。"; }
+bad() { fail "Ошибка проверки SHA-256. Не используйте эту копию." "SHA-256 failed. Do not use this copy." "SHA-256 校验失败，请勿使用此副本。"; }
+platform=@OS@
+image='@IMAGE@'
+package='@DEB@'
+packed='@PACKED@'
+raw='@RAW@'
+debhash='@DEBHASH@'
+bytes=@SIZE@
+base=$(cd -P -- "$(dirname -- "$0")" && pwd)
+cd "$base"
+hash_stream() {
+    if [[ $platform == Darwin ]]; then shasum -a 256; else sha256sum; fi | awk '{print $1}'
+}
+verify() {
+    [[ -f $1 && ! -L $1 ]] || fail "Распакуйте архив целиком." "Extract the entire archive." "请完整解压压缩包。"
+    local hash
+    hash=$(hash_stream < "$1") || bad
+    [[ $hash == "$2" ]] || bad
+}
+
+# Only removable USB readers and real SD cards are eligible. Reject stacks,
+# system mounts, swap and disks whose identity cannot be established.
+linux_card() {
+    local d=$1 name=${1##*/} rm ro kind n transport sector ident serial model sequence tree device typ where
+    [[ $name =~ ^(sd[a-z]+|mmcblk[0-9]+)$ && -b $d ]] || return 1
+    read -r rm ro kind n sector ident < <(lsblk -bdnr -o RM,RO,TYPE,SIZE,LOG-SEC,MAJ:MIN "$d") || return 1
+    [[ $ro == 0 && $kind == disk && $sector == 512 && $n =~ ^[0-9]+$ && $n -ge $bytes ]] || return 1
+    transport=$(lsblk -dnr -o TRAN "$d") || return 1
+    if [[ $name == mmcblk* ]]; then
+        [[ $(cat "/sys/block/$name/device/type") == SD ]] || return 1
+    else
+        [[ $rm == 1 && $transport == usb ]] || return 1
+    fi
+    tree=$(lsblk -npr -o NAME,TYPE,MOUNTPOINTS "$d") || return 1
+    [[ -n $tree ]] || return 1
+    while read -r device typ where; do
+        [[ $typ == disk || $typ == part ]] || return 1
+        case "$where" in
+            '') ;;
+            /media/*|/run/media/*) [[ $where != *'\x0a'* && $where != *'\x0A'* ]] || return 1 ;;
+            *) return 1 ;;
+        esac
+    done <<< "$tree"
+    serial=$(lsblk -dnr -o SERIAL "$d") || return 1
+    model=$(lsblk -dnr -o MODEL "$d") || return 1
+    sequence=$(cat "/sys/block/$name/diskseq" 2>/dev/null || :)
+    [[ -n $sequence || -n $serial ]] || return 1
+    printf '%s %s %s %s %s\n' "$n" "$ident" "$sequence" "$serial" "$model"
+}
+
+# diskutil info -plist is not localized. Unknown values fail closed.
+field() { printf '%s' "$plist" | plutil -extract "$1" raw -o - - 2>/dev/null; }
+mac_card() {
+    local d=$1 plist n model bus mode
+    [[ $d =~ ^/dev/disk[0-9]+$ && -b $d ]] || return 1
+    plist=$(diskutil info -plist "$d") || return 1
+    [[ $(field WholeDisk || field Whole) == true && $(field DeviceNode) == "$d" && $(field DeviceBlockSize) == 512 ]] || return 1
+    [[ $(field VirtualOrPhysical) == Physical && $(field RemovableMedia) == true ]] || return 1
+    mode=$(field WritableMedia || field Writable || :)
+    [[ $mode == true ]] || return 1
+    bus=$(field BusProtocol) || return 1
+    case "$bus" in
+        USB) [[ $(field Internal) == false ]] || return 1 ;;
+        'Secure Digital'|'SD'|'Secure Digital Card') ;;
+        *) return 1 ;;
+    esac
+    n=$(field TotalSize || field Size) || return 1
+    [[ $n =~ ^[0-9]+$ && $n -ge $bytes ]] || return 1
+    model=$(field MediaName) || return 1
+    printf '%s %s %s %s\n' "$n" "$bus" "$model" "$(field DeviceTreePath || :)"
+}
+
+card() {
+    if [[ $platform == Darwin ]]; then mac_card "$1"; else linux_card "$1"; fi
+}
+same_card() {
+    local now
+    now=$(card "$target") || stop
+    [[ $now == "$identity" ]] || stop
+}
+detach() {
+    local tree device typ where mounted
+    if [[ $platform == Darwin ]]; then
+        diskutil unmountDisk "$target" || stop
+    else
+        tree=$(lsblk -npr -o NAME,TYPE,MOUNTPOINTS "$target") || stop
+        while read -r device typ where; do
+            if [[ -n $where ]]; then
+                [[ $where == /media/* || $where == /run/media/* ]] || stop
+                sudo umount -- "$device" || stop
+            fi
+        done <<< "$tree"
+        mounted=$(lsblk -nr -o MOUNTPOINTS "$target") || stop
+        [[ -z $mounted ]] || stop
+    fi
+}
+
+show_cards() {
+    local d meta n
+    choices=()
+    identities=()
+    for d in /dev/sd* /dev/mmcblk* /dev/disk[0-9]*; do
+        [[ -b $d ]] || continue
+        meta=$(card "$d") || continue
+        n=${meta%% *}
+        choices+=("$d")
+        identities+=("$meta")
+        printf '  %d) %s    %d MiB    %s\n' "${#choices[@]}" "$d" "$((n / 1048576))" "${meta#* }"
+    done
+    [[ ${#choices[@]} -gt 0 ]] || fail "Подходящих карт нет. Проверьте USB-кардридер и блокировку записи." "No eligible card. Check the USB reader and write protection." "未找到合适的存储卡，请检查 USB 读卡器和写保护。"
+}
+
+write_card() {
+    local i typed device result
+    show_cards
+    tr3 "Номер карты (Enter для отмены)" "Card number (Enter cancels)" "选择存储卡编号（回车取消）"
+    read -r i || exit 1
+    [[ $i =~ ^[1-9][0-9]?$ && $i -le ${#choices[@]} ]] || exit 1
+    target=${choices[i-1]}
+    identity=${identities[i-1]}
+    printf '\n%s   %s\n' "$target" "$identity"
+    tr3 "Все данные на этом носителе будут потеряны. Для записи введите точно" "All data on this device will be lost. To write, type exactly" "目标设备上的所有数据都将丢失。要继续，请准确输入"
+    printf 'ERASE %s\n> ' "$target"
+    IFS= read -r typed || exit 1
+    [[ $typed == "ERASE $target" ]] || exit 1
+    tr3 "Проверка образа…" "Checking image…" "正在校验镜像…"
+    verify "$image" "$packed"
+    sudo -v || stop
+    same_card
+    detach
+    same_card
+    device=$target
+    tr3 "Запись 5 ГиБ. Не извлекайте карту…" "Writing 5 GiB. Do not remove the card…" "正在写入 5 GiB，请勿拔卡…"
+    if [[ $platform == Linux ]]; then
+        gzip -dc "$image" | sudo -n dd of="$device" bs=1048576 iflag=fullblock conv=nocreat,notrunc,fsync status=progress || stop
+        sudo -n blockdev --flushbufs "$device" || stop
+    else
+        device=/dev/r${target#/dev/}
+        [[ -c $device ]] || stop
+        gzip -dc "$image" | sudo -n dd of="$device" ibs=65536 obs=1048576 conv=notrunc || stop
+        sync
+    fi
+    tr3 "Чтение с карты и проверка SHA-256…" "Reading back the card and verifying SHA-256…" "正在回读存储卡并校验 SHA-256…"
+    sudo -v || stop
+    same_card
+    result=$(sudo -n dd if="$device" bs=1048576 count="$((bytes / 1048576))" | hash_stream) || stop
+    [[ $result == "$raw" ]] || bad
+    if [[ $platform == Darwin ]]; then diskutil eject "$target" || stop; fi
+    tr3 "Запись проверена. Безопасно извлеките карту и вставьте её в выключенную Orange Pi PC." "Verified. Safely eject the card and insert it into your powered-off Orange Pi PC." "校验成功。请安全弹出存储卡并将其插入已关机的 Orange Pi PC。"
+}
+
+main() {
+    [[ $(uname -s) == "$platform" ]] || fail "Выберите установщик для своей ОС." "Use the installer for your OS." "请选择匹配系统的安装程序。"
+    echo 'OPPC OS   ·   @VERSION@   ·   Orange Pi PC v1.3'
+    tr3 "1  Записать microSD (стирает карту)" "1  Flash a microSD card (erases card)" "1  写入 microSD 卡（清空存储卡）"
+    tr3 "2  Показать проверенный пакет обновления" "2  Reveal the verified update package" "2  显示已校验的更新包"
+    tr3 "3  Проверить файлы без записи" "3  Verify files without writing" "3  仅校验文件"
+    tr3 "0  Выход" "0  Quit" "0  退出"
+    read -r answer || exit 1
+    case "$answer" in
+        1) write_card ;;
+        2) verify "$package" "$debhash"
+           tr3 "Скопируйте этот DEB на плату и выберите в Центре обновлений." "Copy this DEB to your board and select it in Update Center." "请将此 DEB 复制到开发板，并在更新中心选择它。"
+           printf '%s/%s\n' "$base" "$package"
+           if [[ $platform == Darwin ]]; then open -R "$base/$package" || :
+           elif [[ -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ]]; then xdg-open "$base" >/dev/null 2>&1 || :; fi ;;
+        3) verify "$package" "$debhash"; verify "$image" "$packed"
+           tr3 "Файлы проверены." "Files verified." "文件校验通过。" ;;
+        0|'') exit 0 ;;
+        *) exit 1 ;;
+    esac
+}
+main "$@"

@@ -10,9 +10,11 @@ case "$1" in
     language) set -- /usr/lib/lad/set-language "$2";;
     governor) set -- /usr/local/sbin/oppc-governor "$2";;
     swap) set -- /usr/local/sbin/oppc-swap "$2";;
-    install) [[ "$2" = /*.deb && -f "$2" ]] || exit 2; set -- apt --no-remove install "$2";;
+    install) [[ "${2,,}" = /*.deb && -f "$2" ]] || exit 2; set -- /usr/lib/lad/local-deb "$2" "$3";;
+    store|uninstall) set -- /usr/lib/lad/store-transaction "$1" "$2" "$3";;
     remove) [[ "$2" =~ ^[a-z0-9][a-z0-9.+:-]+$ ]] || exit 2; set -- apt remove "$2";;
     repair) set -- apt --fix-broken install;;
+    github-update) set -- /usr/lib/lad/apply-update "$2" "$3" "$4" github;;
     lan-update) set -- /usr/lib/lad/apply-update "$2" "$3" "$4";;
     desktop-update) set -- /usr/lib/lad/apply-update "$2" "$3";;
     check) set -- /bin/sh -ec 'apt update && apt list --upgradable';;

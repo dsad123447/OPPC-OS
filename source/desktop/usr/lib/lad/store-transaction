@@ -1,0 +1,7 @@
+#!/usr/bin/python3 -I
+import os,sys
+sys.path.insert(0,"/usr/lib/lad")
+from store import transaction
+try:args=transaction(*sys.argv[1:])
+except ValueError:sys.exit("Package changed. Refresh OPPC Store.")
+os.execv(args[0],args)

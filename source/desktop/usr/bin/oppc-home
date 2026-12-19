@@ -511,7 +511,8 @@ class Explorer(Gtk.Window):
     def open(self,p):
         if os.path.isdir(p):return self.go(p)
         if p.endswith(".oppc"):return launch("oppc-link",p)
-        if p.endswith(".deb"):return launch("oppc-deb",p)
+        if p.lower().endswith(".deb"):return launch("oppc-deb",p)
+        if p.lower().endswith((".exe",".elf")):return launch("oppc-compat",p)
         uri=Gio.File.new_for_path(p).get_uri()
         try:
             if p.endswith(".desktop"):return launch("mousepad",p)
@@ -548,9 +549,14 @@ class Explorer(Gtk.Window):
             items.append((OPEN,lambda:self.open(p)))
             if os.path.isdir(p):
                 items.extend([(NEW_TAB,lambda:self.new_tab(p)),(UNPIN if p in self.pins else PIN,lambda:self.pin(p))])
+            elif p.lower().endswith(".deb"):
+                items.extend([(t("Установить…","Install…","安装…"),lambda:launch("oppc-deb",p)),
+                              (t("Проверить совместимость","Check compatibility","检查兼容性"),lambda:launch("oppc-compat",p)),
+                              (t("Открыть как архив","Open as archive","作为压缩包打开"),lambda:launch("xarchiver",p))])
             elif p.endswith(".oppc"):
                 items.append((t("На панель задач","Pin to taskbar","固定到任务栏"),lambda:launch("oppc-link","--pin",p)))
             else:
+                items.append(("OPPC Bridge",lambda:launch("oppc-compat",p)))
                 items.append((t("Открыть с помощью…","Open with…","打开方式…"),lambda:self.dbus("DisplayApplicationChooserDialog","sbb",[Path(p).as_uri(),True,False])))
             items.extend([(RENAME,self.rename),(t("Копировать путь","Copy path","复制路径"),lambda:self.copy_path(p)),(None,None)])
         if paths:items.extend([(COPY,lambda:self.copy(False)),(CUT,lambda:self.copy(True)),(TRASH,self.trash)])

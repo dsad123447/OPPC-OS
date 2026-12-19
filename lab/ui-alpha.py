@@ -5,7 +5,7 @@ from gi.repository import Gtk,Gdk,GLib
 sys.argv=["oppc-welcome","--first"]
 ns=runpy.run_path("/usr/bin/oppc-welcome",run_name="Wizard")
 w=ns["Welcome"]()
-assert "v0.2.8 Alpha Preview" in w.get_title()
+assert "v0.2.9 Alpha Dev 3" in w.get_title()
 gate=runpy.run_path("/usr/bin/oppc-greeter",run_name="GateTest")
 class Mock:
     def connect(self,*args):pass
