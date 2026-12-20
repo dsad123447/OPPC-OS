@@ -9,7 +9,7 @@ Debian 13 / Armbian · Openbox · GTK 3 · Python 3 · Rust
 
 [Русский](#русский) · [English](#english) · [简体中文](#简体中文)
 
-[План 0.2.9 · Roadmap · 开发计划](ROADMAP.md) — OPPC Store, OPPC Bridge, Rust
+[Планы 0.2.9 и 0.3.0 · Roadmap · 开发计划](ROADMAP.md) — OPPC Store, OPPC Bridge, Rust, проверка пакетов DEB
 
 ## OPPC OS v0.2.9 Alpha Dev 3 · Orange Pi PC v1.3 · armhf
 
