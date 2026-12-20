@@ -138,6 +138,14 @@ dpkg-query -W lad-desktop
 
 Expected Debian package version **2.6-5~dev3**. The public version is **v0.2.9 Alpha Dev 3**. Debian keeps the existing upgrade order from 2.6-1. The full installer embeds the image and DEB. The smaller USB edition only extracts the update package. [Image provenance and third-party components](COMPONENTS.md).
 
+## Благодарности · Acknowledgements · 致谢
+
+Спасибо **GLOR** за идею графической утилиты GPIO, предложение показывать результат проверки контрольных сумм и идею [сравнить BORE со штатным планировщиком](ROADMAP.md#bore) на Orange Pi PC.
+
+Thanks to **GLOR** for suggesting a GPIO control panel, visible checksum verification results, and a [comparison of BORE with the default scheduler](ROADMAP.md#bore) on Orange Pi PC.
+
+感谢 **GLOR** 建议开发 GPIO 图形控制面板、显示校验和验证结果，并在 Orange Pi PC 上[对比 BORE 与默认调度器](ROADMAP.md#bore)。
+
 ## Tests and feedback
 
 [Build instructions](BUILD.md) · [Desktop](source/desktop) · [Windows installer](sd-installer) · [v0.2.6 Alpha · legacy 2.6 Preview](https://github.com/dsad123447/OPPC-OS/releases/tag/v2.6-preview)
