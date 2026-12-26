@@ -1,0 +1,28 @@
+diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
+index 4052ed6..deec5b5 100644
+--- a/kernel/sched/fair.c
++++ b/kernel/sched/fair.c
+@@ -79,6 +79,23 @@ unsigned int sysctl_sched_tunable_scaling = SCHED_TUNABLESCALING_LOG;
+ unsigned int sysctl_sched_base_slice			= 700000ULL;
+ static unsigned int normalized_sysctl_sched_base_slice	= 700000ULL;
+
++/* OPPC experiment: retain CPU-count scaling and the upstream default. */
++static int __init oppc_sched_setup(char *mode)
++{
++	if (!strcmp(mode, "desktop")) {
++		normalized_sysctl_sched_base_slice = 500000;
++		sysctl_sched_base_slice = normalized_sysctl_sched_base_slice;
++		pr_info("OPPC: experimental desktop base slice 500 us before scaling\n");
++	} else if (!strcmp(mode, "stock")) {
++		normalized_sysctl_sched_base_slice = 700000;
++		sysctl_sched_base_slice = normalized_sysctl_sched_base_slice;
++	} else {
++		pr_warn("OPPC: ignoring unknown scheduler profile\n");
++	}
++	return 1;
++}
++__setup("oppc_sched=", oppc_sched_setup);
++
+ __read_mostly unsigned int sysctl_sched_migration_cost	= 500000UL;
+
+ static int __init setup_sched_thermal_decay_shift(char *str)

@@ -13,6 +13,9 @@ def catalog():
         if not line or line.startswith("#"):continue
         code,_,zone,*_=line.split("\t")
         if (ROOT/zone).is_file():countries.setdefault(code,[]).append(zone)
+    for path in sorted((ROOT/"Etc").glob("GMT*")):
+        if path.is_file() and not path.is_symlink():
+            countries["UTC"].append("Etc/"+path.name)
     return countries
 
 def current():
@@ -70,7 +73,7 @@ def picker(t,lang,existing=None):
         for key in sorted(zones[code],key=lambda z:(datetime.now(ZoneInfo(z)).utcoffset(),z)):
             name=key.split("/")[-1]
             zone.append(key,offset(key)+"    "+cities.get(name,name.replace("_"," ")))
-        default={"RU":"Europe/Moscow","CN":"Asia/Shanghai","US":"America/New_York","CA":"America/Toronto","AU":"Australia/Sydney"}.get(code)
+        default={"UTC":"Etc/UTC","RU":"Europe/Moscow","CN":"Asia/Shanghai","US":"America/New_York","CA":"America/Toronto","AU":"Australia/Sydney"}.get(code)
         if not default or not zone.set_active_id(default):zone.set_active(0)
     for code in sorted(zones,key=lambda k:labels.get(k,k).casefold()):
         country.append(code,labels.get(code,code)+"  ·  "+code)

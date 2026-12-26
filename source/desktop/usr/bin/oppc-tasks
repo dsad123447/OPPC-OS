@@ -1,11 +1,12 @@
 #!/usr/bin/python3
-import gi,os,sys,subprocess
+import gi,os,sys
+from pathlib import Path
 gi.require_version("Gtk","3.0")
 gi.require_version("Gdk","3.0")
 from gi.repository import Gtk,GLib,Gdk,GdkPixbuf
 sys.path.insert(0,"/usr/lib/lad")
 from visual import style,title as heading
-from processes import Samples,close_process,temperatures,_native
+from processes import process,Samples,close_process,temperatures,_native
 from oppc_i18n import t, error_text
 STATES={
     "R":t("Работает","Running","运行中"),
@@ -25,6 +26,7 @@ class Manager(Gtk.Application):
         super().__init__(application_id="org.oppc.Tasks")
         self.win=None
         self.timer=0
+        self.pending_refresh=0
     def do_activate(self):
         if self.win:
             self.win.present()
@@ -58,9 +60,16 @@ class Manager(Gtk.Application):
         tools.add(self.rate)
         self.store=Gtk.ListStore(str,int,float,float,str,int,str)
         filt=self.store.filter_new()
+        self.query=""
+        self.owner=None
         filt.set_visible_func(self.visible)
-        self.search.connect("search-changed",lambda *_:filt.refilter())
-        self.mine.connect("toggled",lambda *_:filt.refilter())
+        def filter_changed(*_):
+            self.query=self.search.get_text().strip().casefold()
+            self.owner=os.getuid() if self.mine.get_active() else None
+            filt.refilter()
+            self.update_count()
+        self.search.connect("search-changed",filter_changed)
+        self.mine.connect("toggled",filter_changed)
         self.sort=Gtk.TreeModelSort(model=filt)
         self.sort.set_sort_column_id(3,Gtk.SortType.DESCENDING)
         self.tree=Gtk.TreeView(model=self.sort)
@@ -82,7 +91,7 @@ class Manager(Gtk.Application):
         box.pack_start(footer,False,False,0)
         self.detail=Gtk.Label(xalign=0)
         footer.pack_start(self.detail,True,True,0)
-        for title,fn in [(t("Обновить","Refresh", "刷新"),self.refresh),(t("Подробнее","Details", "详细信息"),lambda:subprocess.Popen(["xfce4-taskmanager"])),(t("Завершить…","End task…", "结束任务…"),self.end)]:
+        for title,fn in [(t("Обновить","Refresh", "刷新"),self.refresh),(t("Подробнее","Details", "详细信息"),self.details),(t("Завершить…","End task…", "结束任务…"),self.end)]:
             btn=Gtk.Button(label=title)
             btn.connect("clicked",lambda _,action=fn:action())
             footer.add(btn)
@@ -91,13 +100,16 @@ class Manager(Gtk.Application):
         self.refresh()
         self.schedule()
     def visible(self,model,it,*_):
-        q=self.search.get_text().strip().casefold()
-        return (not self.mine.get_active() or model[it][5]==os.getuid()) and (q in model[it][0].casefold() or q in str(model[it][1]))
+        if self.owner is not None and model.get_value(it,5)!=self.owner:return False
+        return (not self.query or self.query in model.get_value(it,0).casefold()
+                or self.query in str(model.get_value(it,1)))
     def schedule(self,*_):
         if self.timer:GLib.source_remove(self.timer)
         secs=int(self.rate.get_active_id())
         self.timer=GLib.timeout_add_seconds(secs,self.tick) if secs else 0
     def stop(self,*_):
+        if self.pending_refresh:GLib.source_remove(self.pending_refresh)
+        self.pending_refresh=0
         if self.timer:GLib.source_remove(self.timer)
         self.timer=0
         self.win=None
@@ -123,8 +135,10 @@ class Manager(Gtk.Application):
         temp=next(temperatures(),None)
         sensor=f"   ·   {temp[1]:.1f} °C" if temp else ""
         self.stats.set_markup(f'<b><span foreground="#48b7a9">{CPU}   {cpu:.0f}%</span>       <span foreground="#968cec">{RAM}   {ram:.0f}%</span></b>      {(mem["MemTotal"]-mem["MemAvailable"])//2**20} / {mem["MemTotal"]//2**20} MiB   ·   {SWAP} {(mem["SwapTotal"]-mem["SwapFree"])//2**20} MiB'+sensor)
-        self.detail.set_text(t("Процессов","Processes", "进程数")+f"  {len(self.sort)}")
+        self.update_count()
         self.draw_graph()
+    def update_count(self):
+        self.detail.set_text(t("Процессов","Processes", "进程数")+f"  {len(self.sort)}")
     def draw_graph(self):
         width=max(280,min(1280,self.win.get_size()[0]-40))
         svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="72"><rect width="100%" height="100%" rx="5" fill="#121e2c"/>'
@@ -138,6 +152,34 @@ class Manager(Gtk.Application):
             loader.close()
             self.graph.set_from_pixbuf(loader.get_pixbuf())
         except GLib.Error:self.graph.hide()
+    def details(self):
+        model,it=self.tree.get_selection().get_selected()
+        if it is None:
+            self.detail.set_text(t("Выберите процесс","Select a process","请选择进程"))
+            return
+        pid=model[it][1]
+        folder=Path("/proc")/str(pid)
+        try:
+            fields=dict(line.split(":",1) for line in (folder/"status").read_text(errors="replace").splitlines() if ":" in line)
+            name,stamp,_,rss,_,uid=process(folder)
+            if stamp!=int(model[it][6]):
+                raise ProcessLookupError
+            rows=[
+                ("PID",str(pid)),
+                (t("Родительский PID","Parent PID","父进程 PID"),fields.get("PPid","—").strip()),
+                ("UID",str(uid)),
+                (t("Потоки","Threads","线程数"),fields.get("Threads","—").strip()),
+                (t("Память (RSS)","Memory (RSS)","内存 (RSS)"),f"{rss:.1f} MiB"),
+                (t("Подкачка","Swap","交换空间"),fields.get("VmSwap","—").strip()),
+            ]
+        except (OSError,ValueError,IndexError):
+            self.detail.set_text(t("Процесс недоступен","Process unavailable","进程不可用"))
+            return
+        dialog=Gtk.MessageDialog(transient_for=self.win,buttons=Gtk.ButtonsType.CLOSE,
+            modal=True,text=name)
+        dialog.format_secondary_text("\n".join(f"{label}   {value}" for label,value in rows))
+        dialog.run()
+        dialog.destroy()
     def end(self):
         model,it=self.tree.get_selection().get_selected()
         if it is None:
@@ -154,5 +196,10 @@ class Manager(Gtk.Application):
             except (OSError,ValueError,AttributeError) as e:
                 msg=Gtk.MessageDialog(transient_for=self.win,modal=True,buttons=Gtk.ButtonsType.CLOSE,text=error_text(e))
                 msg.run();msg.destroy()
-            GLib.timeout_add(450,self.refresh)
+            def after_exit():
+                self.pending_refresh=0
+                if self.win:self.refresh()
+                return False
+            if self.win and not self.pending_refresh:
+                self.pending_refresh=GLib.timeout_add(450,after_exit)
 if __name__=="__main__":sys.exit(Manager().run(sys.argv))

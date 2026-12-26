@@ -99,7 +99,9 @@ class Window(Gtk.Window):
             count+=1
             row=Gtk.Box(spacing=5,border_width=4)
             self.list.pack_start(row,False,False,0)
-            text=name+"   ·   "+desc+"\n"+(version or "—")+"   ·   "+(TESTED if ok else PENDING)
+            shown=old or version or "—"
+            if old and version and old!=version:shown=old+" → "+version
+            text=name+"   ·   "+desc+"\n"+shown+"   ·   "+(TESTED if ok else PENDING)
             label=Gtk.Label(label=text,xalign=0,wrap=True,max_width_chars=32)
             row.pack_start(label,True,True,0)
             if old:

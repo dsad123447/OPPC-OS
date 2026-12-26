@@ -60,13 +60,17 @@ class Start(Gtk.Application):
         self.entry = Gtk.SearchEntry(placeholder_text=t("Поиск приложений","Search apps","搜索应用"))
         outer.pack_start(self.entry,False,False,0)
         self.entry.connect("search-changed",lambda *_: self.refresh())
-        self.entry.connect("activate",lambda *_: self.launch(self.rows[0]) if self.rows else None)
+        self.entry.connect("activate",self.launch_first)
         try:
             ids = json.loads(PINS.read_text(encoding="utf8"))
             self.pins = [i for i in ids if isinstance(i,str)] if isinstance(ids,list) else DEFAULTS.copy()
         except (OSError,ValueError):
             self.pins = DEFAULTS.copy()
         self.apps = None
+        self.search_index = []
+        self.rendered = None
+        self.monitor=Gio.AppInfoMonitor.get()
+        self.monitor_id=self.monitor.connect("changed",self.apps_changed)
         head=Gtk.Box(spacing=8)
         for i,name in enumerate((t("Закреплённые","Pinned","已固定"),t("Все приложения","All apps","所有应用"))):
             button=Gtk.Button.new_with_label(name)
@@ -96,29 +100,68 @@ class Start(Gtk.Application):
         self.entry.grab_focus()
 
     def closed(self,*_):
+        self.monitor.disconnect(self.monitor_id)
         self.window=None
+
+    def apps_changed(self,*_):
+        self.apps=None
+        self.search_index=[]
+        self.rendered=None
+        for row in self.list.get_children():self.list.remove(row)
+        self.refresh()
 
     def switch(self,_button,mode):
         self.mode=mode
         self.entry.set_text("")
         self.refresh()
 
+    def launch_first(self,*_):
+        # Enter may arrive before Gtk.SearchEntry's delayed search-changed.
+        self.refresh()
+        if self.rows:
+            self.launch(self.rows[0])
+
     def refresh(self):
-        for child in self.list.get_children():
-            self.list.remove(child)
+        if self.window is None:
+            return
         term=self.entry.get_text().casefold().strip()
-        if (term or self.mode) and self.apps is None:
-            self.apps = sorted((a for a in Gio.AppInfo.get_all() if a.get_id() and a.should_show()),key=lambda a:a.get_display_name().casefold())
-        self.rows = [a for a in self.apps or [] if term in (a.get_display_name()+" "+a.get_id()+" "+(a.get_description() or "")).casefold()]
-        if not term and self.mode==0:
-            by_id={}
-            for i in self.pins:
-                try: app=Gio.DesktopAppInfo.new(i)
-                except (TypeError,GLib.Error): continue
-                if app and app.should_show(): by_id[i]=app
-            self.rows=[by_id[i] for i in self.pins if i in by_id]
+        state=(term,self.mode,tuple(self.pins))
+        if self.rendered==state:
+            return
+        self.rendered=state
+        if term or self.mode:
+            if self.apps is None:
+                self.apps=sorted((a for a in Gio.AppInfo.get_all() if a.get_id() and a.should_show()),
+                                 key=lambda a:a.get_display_name().casefold())
+                self.search_index=[(a," ".join((a.get_display_name(),a.get_id(),
+                                                a.get_description() or "")).casefold())
+                                   for a in self.apps]
+            self.rows=[a for a,text in self.search_index if term in text]
+        else:
+            self.rows=[]
+            for ident in dict.fromkeys(self.pins):
+                try:app=Gio.DesktopAppInfo.new(ident)
+                except (TypeError,GLib.Error):continue
+                if app and app.should_show():self.rows.append(app)
+
+        # Reuse surviving widgets and their menus. Never keep hidden rows alive.
         pins=set(self.pins)
-        for app in self.rows:
+        wanted={app.get_id() for app in self.rows}
+        existing={}
+        for child in self.list.get_children():
+            if not hasattr(child,"app") or child.app.get_id() not in wanted:
+                self.list.remove(child)
+            else:
+                existing[child.app.get_id()]=child
+        for index,app in enumerate(self.rows):
+            pinned=app.get_id() in pins
+            current=self.list.get_row_at_index(index)
+            if current and current.app.get_id()==app.get_id() and current.pinned==pinned:
+                continue
+            # Pinned and alphabetical views may have different orders.
+            old=existing.get(app.get_id())
+            if old:
+                self.list.remove(old)
             row=Gtk.ListBoxRow()
             row.app=app
             box=Gtk.Box(spacing=12)
@@ -128,7 +171,7 @@ class Start(Gtk.Application):
             label=Gtk.Label(label=app.get_display_name(),xalign=0)
             label.set_ellipsize(Pango.EllipsizeMode.END)
             box.pack_start(label,True,True,0)
-            pinned=app.get_id() in pins
+            row.pinned=pinned
             pin=Gtk.Button.new_with_label("★" if pinned else "☆")
             pin.set_tooltip_text(t("Открепить","Unpin","取消固定") if pinned else t("Закрепить","Pin","固定"))
             pin.connect("clicked",self.toggle_pin,app.get_id())
@@ -142,7 +185,7 @@ class Start(Gtk.Application):
                 row.connect("button-press-event",self.context,app.get_filename())
                 box.pack_end(more,False,False,0)
             row.add(box)
-            self.list.add(row)
+            self.list.insert(row,index)
         if not self.rows:
             msg=Gtk.Label(label=t("Ничего не найдено","No results","没有搜索结果") if term else t("Выберите приложения во вкладке «Все приложения»","Browse apps under All apps","请在“所有应用”中选择要固定的应用"))
             self.list.add(msg)
@@ -233,7 +276,9 @@ class Start(Gtk.Application):
         if event.keyval==Gdk.KEY_Escape:
             self.window.close()
             return True
-        if event.keyval==Gdk.KEY_Down and self.entry.has_focus() and self.rows:
+        if event.keyval==Gdk.KEY_Down and self.entry.has_focus():
+            self.refresh()
+            if not self.rows:return False
             self.list.get_row_at_index(0).grab_focus()
             return True
         return False

@@ -1,6 +1,14 @@
 <p align="center"><img src="oppc.svg" width="76" alt="OPPC"></p>
 
-# OPPC OS v0.2.9 Alpha Dev 3
+# OPPC OS v0.3.0 Alpha 1
+
+**[Обновление · Update · 更新](https://github.com/dsad123447/OPPC-OS/releases/tag/v0.3.0-alpha1)** · [Проверки и ограничения · Tests · 测试](ALPHA-030.md)
+
+**RU** На 0.2.9 Dev 3 откройте Центр обновлений, включите предварительные выпуски и проверьте GitHub. После установки перезагрузите плату. Для чистой установки сначала используйте образ Dev 3 ниже.
+
+**EN** On 0.2.9 Dev 3, enable prereleases in Update Center, check GitHub and reboot after installation. For a fresh card, start with the Dev 3 image below.
+
+**中文** 在 0.2.9 Dev 3 更新中心启用预发布版本，检查 GitHub 更新，安装后重启。新卡请先使用下方的 Dev 3 镜像。
 
 **Orange Pi PC v1.3 · Allwinner H3 · armhf**  
 Debian 13 / Armbian · Openbox · GTK 3 · Python 3 · Rust

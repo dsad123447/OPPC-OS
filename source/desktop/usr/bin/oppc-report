@@ -6,7 +6,7 @@ report=$(mktemp)
 trap 'rm -f "$report"' EXIT
 (
 export LC_ALL=C
-echo "OPPC OS v0.2.9 Alpha Dev 3 · $(date -u)"
+echo "OPPC OS v0.3.0 Alpha 1 · $(date -u)"
 uname -srmo
 systemd-analyze time
 systemd-analyze blame | head -10

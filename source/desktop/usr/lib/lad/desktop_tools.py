@@ -100,10 +100,18 @@ def desktop_shortcut(entry, desktop=None, label=None):
     # Keep launch authority in the user's registry, never in the shortcut.
     registry=STATE/"links"
     token=hashlib.sha256(os.fsencode(source.resolve())).hexdigest()
-    save(registry/token,str(source.resolve()))
-    with path.open("x",encoding="ascii",newline="\n") as f:
-        f.write("OPPC1 "+token+"\n")
-    return path
+    for i in range(1,1001):
+        if i>1:path=desktop/f"{label} ({i}).oppc"
+        try:f=path.open("x",encoding="ascii",newline="\n")
+        except FileExistsError:continue
+        try:
+            with f:f.write("OPPC1 "+token+"\n")
+            save(registry/token,str(source.resolve()))
+        except OSError:
+            path.unlink(missing_ok=True)
+            raise
+        return path
+    raise FileExistsError(label)
 
 
 def cpu_ticks(path=Path("/proc/stat")):

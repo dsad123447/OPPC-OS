@@ -8,7 +8,7 @@ PORT=18443
 MAX=64*1024*1024
 def release_name(version):
     # The upgrade sequence must sort above legacy 2.6-1 on Debian.
-    return {"2.6-5~dev3":"v0.2.9 Alpha Dev 3","2.6-5~dev2":"v0.2.9 Alpha Dev 2","2.6-4~preview1":"v0.2.8 Alpha Preview","2.6-2":"v0.2.6 Alpha","2.6-3":"v0.2.7 Alpha"}.get(version,version)
+    return {"2.6-6~alpha1":"v0.3.0 Alpha 1","2.6-5~dev3":"v0.2.9 Alpha Dev 3","2.6-5~dev2":"v0.2.9 Alpha Dev 2","2.6-4~preview1":"v0.2.8 Alpha Preview","2.6-2":"v0.2.6 Alpha","2.6-3":"v0.2.7 Alpha"}.get(version,version)
 def address(value):
     ip=ipaddress.IPv4Address(value)
     if ip not in ipaddress.IPv4Network("192.168.1.0/24") or int(ip)%256 in (0,255):

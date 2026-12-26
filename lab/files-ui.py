@@ -12,7 +12,15 @@ with (config/"user-dirs.dirs").open("w") as f:
 for n in ("OPPC.txt","Photo.jpg","资料.txt",".test","План.txt"):(base/"Documents"/n).write_text("abc")
 (base/"Documents"/"Projects").mkdir()
 lang=os.environ["LANGUAGE"]=os.environ.get("QA_LANG","ru")
-app=runpy.run_path("/usr/bin/oppc-home",run_name="filesqa")
+if "--checkout" in sys.argv:
+    usr=Path(__file__).resolve().parents[1]/"source/desktop/usr"
+    script=usr/"bin/oppc-home"
+    code=script.read_text().replace("/usr/lib/lad",str(usr/"lib/lad"))
+    code=code.replace("/usr/share/lad/",str(usr/"share/lad")+"/")
+    app={"__name__":"filesqa","__file__":str(script)}
+    exec(compile(code,str(script),"exec"),app)
+else:
+    app=runpy.run_path("/usr/bin/oppc-home",run_name="filesqa")
 Gtk,Gdk,GLib=map(app.get,("Gtk","Gdk","GLib"))
 def spin(t=1,until=None):
     end=time.monotonic()+t
@@ -22,6 +30,7 @@ def spin(t=1,until=None):
         time.sleep(.04)
     if until:raise RuntimeError("timed out")
 def snap(name):
+    if "--checkout" in sys.argv:return
     spin(1)
     win=Gdk.get_default_root_window()
     Gdk.pixbuf_get_from_window(win,0,0,1000,640).savev("/tmp/OPPC-v0.2.8-Preview-"+name+".png","png",[],[])
@@ -115,4 +124,21 @@ assert w.active_menu.get_visible() and w.selected()
 w.active_menu.popdown()
 w.close_tab(w.history)
 assert w.path=="@pc" and len(w.tabs)==1
+if "--checkout" in sys.argv:
+    bulk=base/"bulk"
+    bulk.mkdir()
+    for i in range(600):(bulk/f"test-{i}.txt").touch()
+    w.go(str(bulk))
+    spin(45,lambda:len(w.model)==600)
+    assert all(row[4] and row[3] for row in w.model)
+    w.reload()
+    w.go(str(base/"Music"))
+    spin(20,lambda:len(w.model)==1)
+    spin(.6)
+    assert len(w.model)==1 and w.model[0][1]=="OPPC.txt"
+    w.changed()
+    w.hardware()
+    GLib.idle_add(w.destroy)
+    Gtk.main()
+    assert w.dead and not w.disk_timer and not w.refresh_timer
 print("FILES_UI_OK",flush=True)

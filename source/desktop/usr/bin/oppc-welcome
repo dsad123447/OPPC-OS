@@ -6,6 +6,7 @@ gi.require_version("Gdk","3.0")
 from gi.repository import Gtk,Gdk,GLib
 sys.path.insert(0,"/usr/lib/lad")
 from desktop_tools import STATE,save
+from oppc_i18n import selected
 
 first="--first" in sys.argv
 def read(key,default):
@@ -14,7 +15,7 @@ def read(key,default):
 
 class Welcome(Gtk.Window):
     def __init__(self):
-        super().__init__(title="OPPC OS v0.2.9 Alpha Dev 3")
+        super().__init__(title="OPPC OS v0.3.0 Alpha 1")
         self.connect("delete-event",lambda *_:first)
         self.connect("destroy",lambda *_:Gtk.main_quit())
         self.set_position(Gtk.WindowPosition.CENTER)
@@ -63,7 +64,7 @@ class Welcome(Gtk.Window):
         banner=Gtk.Box(spacing=10)
         banner.add(Gtk.Image.new_from_pixbuf(self.logo()))
         brand=Gtk.Label()
-        brand.set_markup("<b>OPPC OS</b>   v0.2.9 Alpha Dev 3")
+        brand.set_markup("<b>OPPC OS</b>   v0.3.0 Alpha 1")
         banner.add(brand)
         if first:
             self.input_button=Gtk.Button()
@@ -85,7 +86,7 @@ class Welcome(Gtk.Window):
         # Language choices stay visible without relying on popup menus or a window manager.
         self.language=Gtk.ComboBoxText()
         for code,name in [("ru","Русский"),("en","English"),("zh","简体中文")]:self.language.append(code,name)
-        if not self.language.set_active_id(read("language","ru")):self.language.set_active(0)
+        if not self.language.set_active_id(read("language",selected())):self.language.set_active(0)
         languages=Gtk.Box(spacing=6,homogeneous=True)
         self.lang_buttons=[]
         for i,name in enumerate(("1  Русский","2  English","3  简体中文")):

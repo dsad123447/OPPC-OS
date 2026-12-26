@@ -4,7 +4,7 @@ import os,sys,subprocess,json,threading,datetime,gi
 from pathlib import Path
 gi.require_version("Gtk","3.0")
 gi.require_version("Gdk","3.0")
-from gi.repository import Gtk,Gio,Gdk,GLib,Pango
+from gi.repository import Gtk,Gio,Gdk,GLib,Pango,GObject
 sys.path.insert(0,"/usr/lib/lad")
 from desktop_tools import STATE,save
 from oppc_i18n import t
@@ -88,6 +88,7 @@ class Explorer(Gtk.Window):
         self.monitor=None
         self.cancel=threading.Event()
         self.refresh_timer=0
+        self.disk_timer=0
         self.busy=False
         self.clip=None
         self.cards=[]
@@ -196,6 +197,9 @@ class Explorer(Gtk.Window):
         Gtk.StyleContext.add_provider_for_screen(self.get_screen(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION+1)
     def stop(self,*_):
         self.dead=True
+        for timer in (self.refresh_timer,self.disk_timer):
+            if timer:GLib.source_remove(timer)
+        self.refresh_timer=self.disk_timer=0
         self.cancel.set()
         if self.monitor:self.monitor.cancel()
         for sig in self.signals:self.devices.disconnect(sig)
@@ -261,14 +265,17 @@ class Explorer(Gtk.Window):
         s=entry.get_text()
         if s==location(self.path) and self.path in (PC,DISKS):return
         base=HOME if self.path in (PC,DISKS) else self.path
-        self.go(os.path.abspath(os.path.join(base,os.path.expanduser(s))))
+        target=os.path.abspath(os.path.join(base,os.path.expanduser(s)))
+        if os.path.isfile(target):return self.open(target)
+        if not os.path.isdir(target):
+            return self.info(t("Папка недоступна","Folder unavailable","文件夹不可用"))
+        self.go(target)
     def build_views(self):
-        from gi.repository import GObject
         self.model=Gtk.ListStore(str,str,str,str,str,GObject.TYPE_INT64,GObject.TYPE_INT64,bool)
         self.filtered=self.model.filter_new()
         self.query=""
-        self.filtered.set_visible_func(lambda m,i,*_:self.query in m[i][1].casefold())
-        self.tree=Gtk.TreeView(model=self.filtered)
+        self.filtered.set_visible_func(lambda m,i,*_:not self.query or self.query in m.get_value(i,1).casefold())
+        self.tree=Gtk.TreeView(model=None if self.icons else self.filtered)
         self.tree.set_activate_on_single_click(True)
         self.tree.get_selection().set_mode(Gtk.SelectionMode.MULTIPLE)
         self.tree.connect("row-activated",lambda w,p,c:self.open(self.filtered[p][0]))
@@ -285,7 +292,8 @@ class Explorer(Gtk.Window):
             col.set_clickable(True)
             col.connect("clicked",lambda c,i=sort:self.sort(i,c))
             self.tree.append_column(col)
-        self.grid=Gtk.IconView.new_with_model(self.filtered)
+        self.grid=Gtk.IconView()
+        if self.icons:self.grid.set_model(self.filtered)
         self.grid.set_item_width(112)
         self.grid.set_activate_on_single_click(True)
         self.grid.set_selection_mode(Gtk.SelectionMode.MULTIPLE)
@@ -298,6 +306,12 @@ class Explorer(Gtk.Window):
             self.view_stack.add_named(scroll(w),key)
             w.connect("button-press-event",self.context)
         self.view_stack.set_visible_child_name("grid" if self.icons else "list")
+    def append_file(self,row):
+        # Skip eight GTK type lookups per row. Sizes and timestamps need explicit int64.
+        p,name,icon,display,date,n,stamp,folder=row
+        self.model.insert_with_values(-1,(0,1,2,3,4,5,6,7),(
+            p,name,icon,display,date,GObject.Value(GObject.TYPE_INT64,n),
+            GObject.Value(GObject.TYPE_INT64,stamp),folder))
     def sort(self,i,col):
         old,order=self.model.get_sort_column_id()
         order=Gtk.SortType.DESCENDING if old==i and order==Gtk.SortType.ASCENDING else Gtk.SortType.ASCENDING
@@ -310,9 +324,15 @@ class Explorer(Gtk.Window):
         paths=self.grid.get_selected_items() if self.icons else self.tree.get_selection().get_selected_rows()[1]
         return [self.filtered[p][0] for p in paths]
     def toggle_view(self):
+        # Keep the inactive GTK view out of row insertion, sorting and filtering.
+        selected=self.selection().get_selected_items() if self.icons else self.selection().get_selected_rows()[1]
+        previous,current=(self.grid,self.tree) if self.icons else (self.tree,self.grid)
+        previous.set_model(None)
+        current.set_model(self.filtered)
         self.icons=not self.icons
         self.view_stack.set_visible_child_name("grid" if self.icons else "list")
         self.selection().unselect_all()
+        for path in selected:self.selection().select_path(path)
         (self.grid if self.icons else self.tree).grab_focus()
         self.remember()
     def toggle_hidden(self):
@@ -320,7 +340,9 @@ class Explorer(Gtk.Window):
         self.remember()
         self.reload()
     def refilter(self):
-        self.query=self.search.get_text().casefold()
+        query=self.search.get_text().casefold()
+        if query==self.query:return
+        self.query=query
         self.filtered.refilter()
         if self.path not in (PC,DISKS):self.count()
     def count(self):
@@ -330,6 +352,7 @@ class Explorer(Gtk.Window):
         if self.refresh_timer:GLib.source_remove(self.refresh_timer)
         self.refresh_timer=GLib.timeout_add(400,self.reload)
     def reload(self,reset=False):
+        if self.dead:return False
         self.cancel.set()
         if self.monitor:self.monitor.cancel()
         self.monitor=None
@@ -345,7 +368,13 @@ class Explorer(Gtk.Window):
         self.address.set_text(location(path) if dash else path)
         self.search.set_visible(not dash)
         if reset:self.search.set_text("")
-        self.model.clear()
+        keep=set(self.selected()) if not reset and not dash else set()
+        if len(self.model)>128:
+            view=self.grid if self.icons else self.tree
+            view.set_model(None)
+            self.model.clear()
+            view.set_model(self.filtered)
+        else:self.model.clear()
         self.content.set_visible_child_name("dash" if dash else "browse")
         self.sidebar()
         self.info("")
@@ -364,11 +393,16 @@ class Explorer(Gtk.Window):
             if token.is_set():return
             if err:return self.info(err)
             it=iter(rows)
+            dates={}
             def add():
                 if token.is_set():return False
+                deadline=GLib.get_monotonic_time()+8000
                 for _ in range(100):
                     row=next(it,None)
                     if not row:
+                        if keep:
+                            for item in self.filtered:
+                                if item[0] in keep:self.selection().select_path(item.path)
                         self.count()
                         return False
                     p,folder,n,stamp=row
@@ -378,9 +412,14 @@ class Explorer(Gtk.Window):
                     if ext=="oppc" and not folder:
                         mime=Gio.content_type_guess(name,None)[0]
                         icon=Gio.content_type_get_icon(mime).get_names()[0]
-                    try:date=datetime.datetime.fromtimestamp(stamp).strftime("%Y-%m-%d  %H:%M")
-                    except (ValueError,OverflowError,OSError):date="—"
-                    self.model.append((p,name,icon,"" if folder else size(n),date,-1 if folder else n,stamp,folder))
+                    minute=stamp//60
+                    if minute not in dates:
+                        if len(dates)>=128:dates.clear()
+                        try:dates[minute]=datetime.datetime.fromtimestamp(stamp).strftime("%Y-%m-%d  %H:%M")
+                        except (ValueError,OverflowError,OSError):dates[minute]="—"
+                    date=dates[minute]
+                    self.append_file((p,name,icon,"" if folder else size(n),date,-1 if folder else n,stamp,folder))
+                    if GLib.get_monotonic_time()>=deadline:break
                 return True
             GLib.idle_add(add)
         self.thread(lambda:scan(path,hidden,token),loaded)
@@ -419,9 +458,16 @@ class Explorer(Gtk.Window):
         if d["mountpoint"]=="/":return "OPPC OS"
         return d.get("label") or d["name"]
     def hardware(self,*_):
-        GLib.timeout_add(500,self.fetch_disks)
+        if self.dead or self.disk_timer:return
+        def flush():
+            self.disk_timer=0
+            return self.fetch_disks()
+        self.disk_timer=GLib.timeout_add(500,flush)
     def fetch_disks(self):
         if self.dead:return False
+        if self.disk_timer:
+            GLib.source_remove(self.disk_timer)
+            self.disk_timer=0
         if self.busy:
             self.again=True
             return False
@@ -636,6 +682,11 @@ class Explorer(Gtk.Window):
     def keys(self,w,e):
         key=Gdk.keyval_name(e.keyval).lower()
         ctrl=e.state&Gdk.ModifierType.CONTROL_MASK
+        if ctrl and key.startswith("cyrillic_"):
+            key={"cyrillic_ef":"a","cyrillic_es":"c","cyrillic_che":"x",
+                 "cyrillic_em":"v","cyrillic_er":"h","cyrillic_te":"n",
+                 "cyrillic_el":"l","cyrillic_a":"f","cyrillic_ie":"t",
+                 "cyrillic_tse":"w"}.get(key,key)
         shift=e.state&Gdk.ModifierType.SHIFT_MASK
         browse=self.path not in (PC,DISKS)
         focus=self.get_focus()

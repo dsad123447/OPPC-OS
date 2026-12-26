@@ -56,9 +56,16 @@ if [ -d "${XDG_RUNTIME_DIR:-}" ]; then
     printf '%s\n' "$!" > "$XDG_RUNTIME_DIR/lad-panel-${DISPLAY}.pid"
 fi
 (sleep 2; exec nm-applet) &
+downloads=$(xdg-user-dir DOWNLOAD 2>/dev/null || :)
+queue=
+if [ -d "$downloads" ] && [ "$downloads" != "$HOME" ] && [ -x /usr/lib/lad/downloads-rs ]; then
+    nice -n 15 /usr/lib/lad/downloads-rs "$downloads" &
+    queue=$!
+fi
 /usr/bin/lxpolkit &
 if [ -f "$HOME/.config/lad/auto-check" ]; then
     (sleep 90; /usr/bin/oppc-notify) &
 fi
 wait "$wm"
+[ -z "$queue" ] || kill "$queue" 2>/dev/null || :
 [ -z "$keys" ] || kill "$keys" 2>/dev/null || :

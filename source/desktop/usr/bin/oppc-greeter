@@ -11,7 +11,13 @@ from gi.repository import Gtk,Gdk,GLib,LightDM
 import intro
 from input_assist import InputAssist
 try:owner,language,mode=Path("/etc/oppc-profile").read_text().splitlines()
-except (ValueError,OSError):owner,language,mode="","ru","password"
+except (ValueError,OSError):
+    owner,language,mode="","ru","password"
+    try:
+        for line in Path("/etc/locale.conf").read_text().splitlines():
+            if line.startswith("LANG=") and line[5:7] in ("ru","en","zh"):
+                language=line[5:7]
+    except OSError:pass
 def t(r,e,z):return {"en":e,"zh":z}.get(language,r)
 
 class Gate(Gtk.Window):

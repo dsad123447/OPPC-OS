@@ -6,13 +6,14 @@ gi.require_version("Gtk","3.0")
 from gi.repository import Gtk,GLib
 sys.path.insert(0,"/usr/lib/lad")
 import lan
+import package_check as checks
 import github_updates as github
 from desktop_tools import save,STATE
 from oppc_i18n import t, error_text
 def read(*cmd):return sp.check_output(cmd,text=True,stderr=sp.DEVNULL,timeout=20).strip()
 def version():return read("dpkg-query","-W","-f=${Version}","lad-desktop")
 def inspect(path,current):
-    if not path.is_file() or path.suffix!=".deb" or path.stat().st_size>64*2**20:
+    if not path.is_file() or path.suffix.lower()!=".deb" or path.stat().st_size>64*2**20:
         raise ValueError(t("Выберите пакет OPPC .deb до 64 МиБ.","Choose an OPPC .deb under 64 MiB.", "请选择不超过 64 MiB 的 OPPC .deb 软件包。"))
     def field(name):return read("dpkg-deb","-f",str(path),name)
     if field("Package")!="lad-desktop" or field("Architecture") not in ("all",read("dpkg","--print-architecture")):
@@ -190,7 +191,12 @@ class Center(Gtk.Window):
             if digest!=m["sha256"]:raise ValueError("OPPC SHA-256 mismatch")
             if new!=m["version"]:raise ValueError("Version mismatch")
             return ("github-update" if online else "lan-update"),str(path),digest,base64.b64encode(raw).decode("ascii")
-        self.worker(job,lambda args:self.start(*args),online)
+        def verified(args):
+            self.progress.hide()
+            if checks.confirm(args[2],m["sha256"],"GitHub" if online else "LAN",self):
+                self.start(*args)
+            else:self.finish(t("Отменено","Cancelled","已取消"))
+        self.worker(job,verified,online)
     def refresh(self):
         self.current=version()
         self.title.set_markup("<big><b>OPPC OS   "+GLib.markup_escape_text(lan.release_name(self.current))+"</b></big>")
@@ -198,19 +204,24 @@ class Center(Gtk.Window):
         picker=Gtk.FileChooserNative.new("OPPC · .deb",self,Gtk.FileChooserAction.OPEN,None,None)
         filt=Gtk.FileFilter()
         filt.add_pattern("*.deb")
+        filt.add_pattern("*.DEB")
         picker.add_filter(filt)
         path=picker.get_filename() if picker.run()==Gtk.ResponseType.ACCEPT else None
         picker.destroy()
         if not path:return
-        try:new,digest=inspect(Path(path),self.current)
-        except (OSError,ValueError,sp.SubprocessError) as e:
-            self.status.set_text(error_text(e));return
-        dialog=Gtk.MessageDialog(transient_for=self,modal=True,buttons=Gtk.ButtonsType.CANCEL,text=f"OPPC   {lan.release_name(self.current)} → {lan.release_name(new)}")
-        dialog.format_secondary_text(t("Сверьте SHA-256 с опубликованным автором. Продолжайте только для доверенного файла.","Compare SHA-256 with the publisher's value. Only use trusted files.", "请与发布者提供的 SHA-256 校验值核对。仅在信任此文件时继续。")+"\n\n"+digest[:32]+"\n"+digest[32:])
-        dialog.add_button(t("Продолжить","Continue", "继续"),Gtk.ResponseType.OK)
-        ok=dialog.run()==Gtk.ResponseType.OK
-        dialog.destroy()
-        if ok:self.start("desktop-update",path,digest)
+        self.status.set_text(checks.checking())
+        current=self.current
+        def job():
+            digest,expected=checks.check(Path(path))
+            new,actual=inspect(Path(path),current)
+            if actual!=digest:raise ValueError(checks.mismatch())
+            return new,digest,expected
+        def ready(result):
+            new,digest,expected=result
+            self.finish("")
+            if checks.confirm(digest,expected,"OPPC-armhf.json · "+lan.release_name(new),self):
+                self.start("desktop-update",path,digest)
+        self.worker(job,ready)
     def start(self,*args):
         self.progress.hide()
         try:self.proc=sp.Popen(["oppc-admin",*args])

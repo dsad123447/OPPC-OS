@@ -6,7 +6,7 @@ ROOT=STATE/"plugins"
 def parse(path):
     if not path.is_file() or path.stat().st_size>8192:raise ValueError("Invalid manifest size")
     obj=json.loads(path.read_text(encoding="utf-8-sig"))
-    if not isinstance(obj,dict) or set(obj)!={"api","id","title","application"} or obj["api"]!=1:raise ValueError("Expected OPPC API 1")
+    if not isinstance(obj,dict) or set(obj)!={"api","id","title","application"} or type(obj["api"]) is not int or obj["api"]!=1:raise ValueError("Expected OPPC API 1")
     if not all(isinstance(obj[k],str) for k in ("id","title","application")):raise ValueError("Expected text")
     if not re.fullmatch("[a-z][a-z0-9-]{0,29}",obj["id"]):raise ValueError("Invalid ID")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}\.desktop",obj["application"]):raise ValueError("Invalid application")
@@ -15,7 +15,8 @@ def parse(path):
     return obj
 def installed():
     result={}
-    for path in sorted(ROOT.glob("*.json"))[:64]:
+    for path in sorted(ROOT.glob("*.json")):
+        if len(result)>=64:break
         try:
             obj=parse(path)
             if path.stem==obj["id"]:result[obj["id"]]=obj

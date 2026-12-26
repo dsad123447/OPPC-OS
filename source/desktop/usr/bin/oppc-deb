@@ -1,9 +1,10 @@
 #!/usr/bin/python3
-import sys,os,hashlib,shutil,subprocess as sp
+import sys,os,shutil,subprocess as sp
 from pathlib import Path
 sys.path.insert(0,"/usr/lib/lad")
 from bridge import target,explain
 from oppc_i18n import t
+import package_check as checks
 
 def dialog(kind,text,*options):
     return sp.call(["zenity","--"+kind,"--title=OPPC · DEB","--no-markup","--width=480","--text="+text,*options])==0
@@ -29,7 +30,7 @@ def main():
     def field(key):
         return sp.check_output(["dpkg-deb","-f",path,key],text=True,timeout=12,stderr=sp.DEVNULL).strip()
     arch=sp.check_output(["dpkg","--print-architecture"],text=True).strip()
-    with path.open("rb") as f:digest=hashlib.file_digest(f,"sha256").hexdigest()
+    digest,expected=checks.interactive(path)
     cpu=target(path)
     name=field("Package")
     if not name:raise ValueError(path.name)
@@ -47,6 +48,7 @@ def main():
     deps=field("Depends") or "—"
     question=f"{name}  {field('Version')} · {cpu} · {size or '?'} KiB\n{path}\n\n{field('Description')[:240]}\n\n"+t("Зависимости","Dependencies","依赖")+f"\n{deps[:300]}\n\n"+t("Локальный файл. Устанавливайте только из доверенных источников. APT проверит зависимости.","Local file. Install only from trusted sources. APT will check dependencies.","本地文件。请只安装来自可信来源的软件包。APT 将检查依赖。")
     if not dialog("question",question,"--default-cancel","--ok-label="+t("Далее","Continue","继续")):return
+    if not checks.confirm(digest,expected):return
     scan=sp.run(["zenity","--list","--title=OPPC · ClamAV","--column=ID","--column="+t("Действие","Action","操作"),"--hide-column=1","--print-column=1","scan",t("Проверить и установить","Scan and install","扫描后安装"),"skip",t("Установить без проверки","Install without scanning","跳过扫描并安装")],text=True,capture_output=True)
     if scan.returncode:return
     if scan.stdout.strip()=="scan":

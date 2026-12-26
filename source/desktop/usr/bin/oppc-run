@@ -131,18 +131,27 @@ class Run(Gtk.Window):
                 obj=plugins.installed().get(value[1:])
                 if obj:return self.launch(obj)
                 raise ValueError(t("Нет такой команды.","Unknown command.", "未知命令。"))
-            path=Path(value).expanduser()
-            if path.exists():subprocess.Popen(["xdg-open",str(path.absolute())])
-            else:
-                import shutil
+            import errno
+            def existing(text):
+                path=Path(text).expanduser()
+                try:return path if path.exists() else None
+                except OSError as err:
+                    if err.errno!=errno.ENAMETOOLONG:raise
+                    return None
+            path=existing(value)
+            if path is None:
                 args=shlex.split(value)
                 if not args:return
+                if len(args)==1 and args[0] and args[0]!=value:path=existing(args[0])
+            if path is not None:subprocess.Popen(["xdg-open",str(path.absolute())])
+            else:
+                import shutil
                 if shutil.which(args[0]):subprocess.Popen(args,start_new_session=True)
                 else:
                     self.refresh()
                     if self.items:return self.launch(self.items[0])
                     raise ValueError(t("Не найдено","Not found", "找不到项目"))
-        except (OSError,ValueError) as e:self.note.set_text(error_text(e));return
+        except (OSError,ValueError,RuntimeError) as e:self.note.set_text(error_text(e));return
         self.destroy()
 if __name__=="__main__":
     window=Run()
