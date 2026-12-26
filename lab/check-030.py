@@ -14,7 +14,7 @@ from gi.repository import Gtk
 assert str(Path.home()).startswith("/tmp/")
 m=gh.verify(meta.read_bytes())
 assert m["file"]==deb.name and m["size"]==deb.stat().st_size
-assert (m["version"],m["tag"]) in {("2.6-6~alpha1","v0.3.0-alpha1"),("2.6-6~alpha2","v0.3.0-alpha2")}
+assert (m["version"],m["tag"]) in {("2.6-6~alpha1","v0.3.0-alpha1"),("2.6-6~alpha2","v0.3.0-alpha2"),("2.6-6~alpha3","v0.3.0-alpha3")}
 assert m["sha256"]==hashlib.sha256(deb.read_bytes()).hexdigest()
 assert m["prerelease"]
 def reject(p):

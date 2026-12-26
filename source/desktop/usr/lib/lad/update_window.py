@@ -97,11 +97,11 @@ def bootstrap():
     raw=(folder/"OPPC-armhf.json").read_bytes()
     m=github_updates.verify(raw)
     path=folder/m["file"]
-    if m["tag"]!="v0.3.0-alpha2" or path.stat().st_size!=m["size"]:raise ValueError("OPPC release mismatch")
+    if m["tag"]!="v0.3.0-alpha3" or path.stat().st_size!=m["size"]:raise ValueError("OPPC release mismatch")
     with path.open("rb") as f:digest=hashlib.file_digest(f,"sha256").hexdigest()
     if digest!=m["sha256"]:raise ValueError("SHA-256 mismatch")
     if sp.call(["zenity","--question","--default-cancel","--title=OPPC","--text="+
-             t("Установить подписанное обновление OPPC 0.3.0 Alpha 2?","Install signed OPPC 0.3.0 Alpha 2?","安装已签名的 OPPC 0.3.0 Alpha 2 更新？")]):return 1
+             t("Установить подписанное обновление OPPC 0.3.0 Alpha 3?","Install signed OPPC 0.3.0 Alpha 3?","安装已签名的 OPPC 0.3.0 Alpha 3 更新？")]):return 1
     return run(["/usr/lib/lad/apply-update",str(path),digest,base64.b64encode(raw).decode(),"github"],True)
 
 if __name__=="__main__":

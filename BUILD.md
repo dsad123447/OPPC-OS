@@ -1,4 +1,10 @@
-# OPPC OS v0.2.9 Alpha Dev 3
+# OPPC OS v0.3.0 Alpha 3
+
+On Debian 13, follow [A64](lab/A64.md), place the official OPPC-v0.3.0-Alpha2-armhf.deb in the project root and run `sh lab/build-030a3.sh`. This is a build input only. Users can flash Alpha 3 directly. Use LF checkouts and preserve file modes. The builder checks the input digest, cross-compiles the directory reader, adds the interpreter and samples, then checks the repacked tree.
+
+The image was built on a disposable copy of the clean 5 GiB Dev 3 image. Install Debian trixie armhf gir1.2-vte-2.91, libvte-2.91-0 and libvte-2.91-common, then the Alpha 3 DEB. Verify the package inventory, first-login state and filesystem before compression. See [components](COMPONENTS.md). The installer builders pin the exact release bytes. For a rebuilt image set the matching size and hashes in sd-installer/Image.cs, Update.cs and Build.ps1. Run BuildPair.ps1 with -ImagePath, -UpdatePath and a new -OutputDirectory. Run `python3 unix-installer/build.py IMAGE.img.gz PACKAGE.deb OUTPUT` with the same inputs.
+
+## Historical base build · v0.2.9 Alpha Dev 3
 
 This archive contains the OPPC desktop and Windows installer sources, including the input, launcher and language tests. It does not contain Debian, Armbian, Linux, an SD image or home server pairing material. See Guide.txt for setup in Russian.
 

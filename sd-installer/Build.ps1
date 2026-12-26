@@ -2,9 +2,9 @@ param([Parameter(Mandatory=$true)][string]$UpdatePath, [Parameter(Mandatory=$tru
 $ErrorActionPreference = 'Stop'
 $firmware = (Resolve-Path -LiteralPath $ImagePath).Path
 $dest = [IO.Path]::GetFullPath($OutputPath)
-if ((Get-FileHash -LiteralPath $firmware -Algorithm SHA256).Hash -ne '71639de500a8cf4e1c10f3d75ec08a11f2df43cfda2588bbfb0ec1d07fe11643') { throw 'Unexpected firmware.' }
+if ((Get-FileHash -LiteralPath $firmware -Algorithm SHA256).Hash -ne '6f174b38691edd1787f017cf4a47317e7f68c31c5a05e72a658bfc12863cee05') { throw 'Unexpected firmware.' }
 $update = (Resolve-Path -LiteralPath $UpdatePath).Path
-if ((Get-FileHash -LiteralPath $update).Hash -ne '492ee2a373ce9ce525c995f2ee179ec1f31c70477b5c19305101f0d35319e9aa') { throw 'Unexpected desktop package.' }
+if ((Get-FileHash -LiteralPath $update).Hash -ne 'b37025330bdb6c777eb9dc662a21c727ce2487d2a49b95e6ceeb5f38633f9843') { throw 'Unexpected desktop package.' }
 $cc = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $stub = Join-Path ([IO.Path]::GetDirectoryName($dest)) ('OPPC-' + [guid]::NewGuid().ToString('N') + '.exe')
 Push-Location $PSScriptRoot

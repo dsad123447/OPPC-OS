@@ -18,6 +18,16 @@ def main():
     try:cpu=target(path)
     except (OSError,ValueError,KeyError,sp.SubprocessError):cpu='?'
     text=f"{path.name}  ·  {cpu}\nOPPC  ·  {arch}\n\n{explain(cpu,arch)}"
+    if cpu=="arm64" and path.suffix.lower()!=".deb" and Path("/usr/bin/oppc-a64").is_file():
+        note=t("OPPC A64 поддерживает небольшие тестовые ELF. Запускайте только доверенные файлы.",
+               "OPPC A64 supports small test ELF programs. Only run trusted files.",
+               "OPPC A64 仅支持小型测试 ELF 程序。请只运行可信文件。")
+        text=f"{path.name} · ARM64 → {arch}\n\n"+note
+        if os.getenv("DISPLAY"):
+            if sp.call(["zenity","--question","--title=OPPC A64","--default-cancel","--no-markup",
+                        "--text="+text,"--ok-label="+t("Запустить","Run","运行")])==0:
+                sp.Popen(["oppc-terminal","-hold","-T","OPPC A64","-e","/usr/bin/oppc-a64",str(path.resolve())])
+            return
     if cpu=="i386" and path.suffix.lower()!=".deb":
         runner="/usr/bin/oppc-runner"
         options=sp.run([runner,"--list",str(path)],text=True,capture_output=True).stdout.split()

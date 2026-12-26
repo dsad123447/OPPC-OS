@@ -27,12 +27,52 @@ def volumes():
     return sorted(result,key=lambda d:(d["mountpoint"]!="/",not d["hot"],d["name"]))
 
 def may_unmount(path):
-    return bool(path and (path.startswith("/media/") or path.startswith("/run/media/") or path.startswith("/mnt/")) and ".." not in Path(path).parts)
+    if not path or ".." in Path(path).parts:return False
+    return any(Path(base) in Path(path).parents for base in ("/media","/run/media","/mnt"))
 
 def valid_name(name):
     return bool(name.strip()) and name not in (".","..") and "/" not in name and "\0" not in name
 
+def _native_scan(folder,hidden,cancel):
+    import ctypes as ct
+    lib=ct.CDLL(str(Path(__file__).with_name("files-rs.so")))
+    start,step,close=lib.oppc_dir_open_v1,lib.oppc_dir_next_v1,lib.oppc_dir_close_v1
+    start.argtypes=[ct.c_char_p,ct.c_bool]
+    start.restype=ct.c_void_p
+    step.argtypes=[ct.c_void_p,ct.POINTER(ct.c_void_p),ct.POINTER(ct.c_size_t)]
+    step.restype=ct.c_int
+    close.argtypes=[ct.c_void_p]
+    close.restype=None
+    root=os.fspath(folder)
+    if "\0" in root:raise ValueError("embedded null byte")
+    handle=start(os.fsencode(root),hidden)
+    if not handle:return None
+    try:
+        rows=[]
+        data,size=ct.c_void_p(),ct.c_size_t()
+        while not cancel.is_set():
+            more=step(handle,ct.byref(data),ct.byref(size))
+            if more<0:return None
+            if cancel.is_set():return []
+            if size.value:
+                for record in ct.string_at(data,size.value).decode("utf8").split("\0")[:-1]:
+                    kind,length,stamp,name=record.split(" ",3)
+                    rows.append((os.path.join(root,name),kind=="1",int(length),int(stamp)))
+            if not more:
+                rows.sort(key=lambda x:(not x[1],x[0].casefold()))
+                return [] if cancel.is_set() else rows
+        return []
+    finally:close(handle)
+
 def scan(folder,hidden,cancel):
+    if cancel.is_set():return []
+    if os.getenv("OPPC_FILES_BACKEND")!="python" and os.name=="posix":
+        try:rows=_native_scan(folder,hidden,cancel)
+        except (OSError,AttributeError):rows=None
+        if rows is not None:return rows
+    return _python_scan(folder,hidden,cancel)
+
+def _python_scan(folder,hidden,cancel):
     entries=[]
     with os.scandir(folder) as it:
         for item in it:
@@ -47,7 +87,7 @@ def scan(folder,hidden,cancel):
                 entries.append((item.path,isdir,info.st_size,int(info.st_mtime)))
             except OSError:continue
     entries.sort(key=lambda x:(not x[1],x[0].casefold()))
-    return entries
+    return [] if cancel.is_set() else entries
 
 class History:
     def __init__(self,path):
