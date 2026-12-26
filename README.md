@@ -1,6 +1,10 @@
 <p align="center"><img src="oppc.svg" width="76" alt="OPPC"></p>
 
-# OPPC OS v0.3.0 Alpha 3
+# OPPC OS v0.3.0 Alpha 4
+
+**[Обновление · Desktop update · 桌面更新](https://github.com/dsad123447/OPPC-OS/releases/tag/v0.3.0-alpha4)** · [Как обновиться · Update guide · 更新说明](ALPHA-030-4.md)
+
+## Полные установщики · Full installers · 完整安装程序 · Alpha 3
 
 **[Скачать · Download · 下载](https://github.com/dsad123447/OPPC-OS/releases/tag/v0.3.0-alpha3)** · [Инструкция · Guide · 安装说明](ALPHA-030-3.md) · [Терминал · Terminal · 终端](ALPHA-030-2.md)
 
