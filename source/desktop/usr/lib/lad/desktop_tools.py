@@ -79,29 +79,69 @@ def panel_pid_file():
     return Path(os.environ["XDG_RUNTIME_DIR"]) / ("lad-panel-" + os.environ["DISPLAY"].replace("/", "_") + ".pid")
 
 
-def link_app(path):
+def registered_app(token):
     import re
     from gi.repository import Gio
-    if not path.is_file() or path.stat().st_size>80:raise ValueError()
-    token=re.fullmatch(r"OPPC1 ([a-f0-9]{64})\n",path.read_text("ascii"))
-    if not token:raise ValueError()
-    source=Path((STATE/"links"/token[1]).read_text())
+    if not re.fullmatch(r"[a-f0-9]{64}",token):raise ValueError()
+    source=Path((STATE/"links"/token).read_text())
     if not source.is_absolute() or source.suffix!=".desktop" or not source.is_file():raise ValueError()
+    if hashlib.sha256(os.fsencode(source)).hexdigest()!=token:raise ValueError()
     app=Gio.DesktopAppInfo.new_from_filename(str(source))
     if not app:raise ValueError()
     return app
 
-def set_link_icon(path):
-    from gi.repository import Gio,GLib
+def link_app(path):
+    import re
+    if path.is_symlink() or not path.is_file() or path.stat().st_size>8192:raise ValueError()
+    data=path.read_text("utf8")
+    if path.suffix==".desktop":
+        token=re.search(r"^X-OPPC-Link=([a-f0-9]{64})$",data,re.M)
+    else:
+        token=re.fullmatch(r"OPPC1 ([a-f0-9]{64})\n",data)
+    if not token:raise ValueError()
+    return registered_app(token[1])
+
+def launcher_text(app,token):
+    from gi.repository import GLib
+    file=GLib.KeyFile()
+    src=GLib.KeyFile()
+    src.load_from_file(app.get_filename(),GLib.KeyFileFlags.KEEP_TRANSLATIONS)
+    group="Desktop Entry"
+    icon=app.get_string("Icon") or "application-x-executable"
+    custom=Path("/usr/share/icons/hicolor/scalable/apps")/(icon+".svg")
+    if icon.startswith("oppc-") and custom.is_file():icon=str(custom)
+    for key in ("Name","Name[ru]","Name[zh_CN]","Name[en]"):
+        try:file.set_string(group,key,src.get_string(group,key))
+        except GLib.Error:pass
+    for key,value in (("Type","Application"),("Icon",icon),("Exec","/usr/bin/oppc-link --id "+token),("X-OPPC-Link",token)):
+        file.set_string(group,key,value)
+    return file.to_data()[0]
+
+def native_link(path,app,token):
+    # Publish only a complete file. Never replace a file or a dangling symlink.
+    data=launcher_text(app,token)
+    with tempfile.NamedTemporaryFile(mode="w",encoding="utf8",dir=path.parent,prefix=".oppc-",delete=False) as f:
+        temp=Path(f.name)
+        f.write(data)
     try:
-        icon=link_app(path).get_icon()
-        file=Gio.File.new_for_path(str(path))
-        key="metadata::custom-icon-name"
-        if isinstance(icon,Gio.ThemedIcon):
-            file.set_attribute_string(key,icon.get_names()[0],Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,None)
-        elif isinstance(icon,Gio.FileIcon):
-            file.set_attribute_string("metadata::custom-icon",icon.get_file().get_uri(),Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,None)
-    except (OSError,ValueError,TypeError,AttributeError,GLib.Error):pass
+        temp.chmod(0o755)
+        os.link(temp,path)
+    finally:temp.unlink(missing_ok=True)
+
+def migrate_link(path):
+    app=link_app(path)
+    token=hashlib.sha256(os.fsencode(app.get_filename())).hexdigest()
+    original=("OPPC1 "+token+"\n").encode()
+    if path.read_bytes()!=original:return
+    target=path.with_suffix(".desktop")
+    if target.exists() or target.is_symlink():return
+    backup=STATE/"shortcuts-backup-a5"/token/path.name
+    backup.parent.mkdir(parents=True,exist_ok=True)
+    if not backup.exists():
+        with backup.open("xb") as f:f.write(original)
+    if backup.read_bytes()!=original:return
+    native_link(target,app,token)
+    if not path.is_symlink() and path.read_bytes()==original:path.unlink()
 
 def desktop_shortcut(entry, desktop=None, label=None):
     source = Path(entry)
@@ -120,22 +160,14 @@ def desktop_shortcut(entry, desktop=None, label=None):
         except (ImportError,TypeError,AttributeError):
             pass
     label=label.replace("/", "-").replace("\n"," ").strip().lstrip(".") or "OPPC"
-    path=desktop/(label+".oppc")
-    # Keep launch authority in the user's registry, never in the shortcut.
-    registry=STATE/"links"
     token=hashlib.sha256(os.fsencode(source.resolve())).hexdigest()
+    save(STATE/"links"/token,str(source.resolve()))
+    app=registered_app(token)
     for i in range(1,1001):
-        if i>1:path=desktop/f"{label} ({i}).oppc"
-        try:f=path.open("x",encoding="ascii",newline="\n")
+        name=label if i==1 else f"{label} ({i})"
+        path=desktop/(name+".desktop")
+        try:native_link(path,app,token)
         except FileExistsError:continue
-        try:
-            with f:f.write("OPPC1 "+token+"\n")
-            save(registry/token,str(source.resolve()))
-        except OSError:
-            path.unlink(missing_ok=True)
-            raise
-        try:set_link_icon(path)
-        except ImportError:pass
         return path
     raise FileExistsError(label)
 

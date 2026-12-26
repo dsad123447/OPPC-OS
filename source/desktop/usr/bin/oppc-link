@@ -7,8 +7,8 @@ from oppc_i18n import t
 from desktop_tools import STATE,modify_panel
 try:
     link=Path(sys.argv[-1])
-    from desktop_tools import link_app
-    app=link_app(link)
+    from desktop_tools import link_app,registered_app
+    app=registered_app(sys.argv[2]) if sys.argv[1]=="--id" else link_app(link)
     source=Path(app.get_filename())
     if sys.argv[1]=="--pin": modify_panel(source)
     else: app.launch([],None)

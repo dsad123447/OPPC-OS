@@ -53,7 +53,7 @@ def shortcuts():
                     if not p.is_symlink() and p.is_file() and p.stat().st_size==len(body) and p.read_bytes()==body:
                         p.unlink()
             continue
-        if new.exists() or new.is_symlink():continue
+        if new.exists() or new.is_symlink() or new.with_suffix(".desktop").exists():continue
         previous=None
         for other in candidates:
             if other==label or "/" in other:continue
@@ -142,13 +142,13 @@ def bookmarks():
     if previous!=labels:save(marker,"\n".join(labels)+"\n")
 
 def refresh_icons():
-    from desktop_tools import set_link_icon
-    marker=STATE/"icons-a4"
-    if marker.exists():return
+    from desktop_tools import migrate_link
+    from gi.repository import GLib
     folder=Path(subprocess.check_output(["xdg-user-dir","DESKTOP"],text=True).strip())
     if folder.is_absolute() and folder!=Path.home():
-        for path in folder.glob("*.oppc"):set_link_icon(path)
-        save(marker,"1")
+        for path in folder.glob("*.oppc"):
+            try:migrate_link(path)
+            except (OSError,ValueError,TypeError,GLib.Error):continue
 
 if __name__=="__main__":
     for job in (setup_files,shortcuts,write_panel,file_actions,bookmarks,refresh_icons):

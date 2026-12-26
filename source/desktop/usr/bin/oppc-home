@@ -409,7 +409,7 @@ class Explorer(Gtk.Window):
                     name=os.path.basename(p)
                     ext=name.rsplit(".",1)[-1].lower()
                     icon="folder" if folder else ("oppc-link" if ext=="oppc" else "package-x-generic" if ext in ("deb","zip","xz","gz","rar","7z","tar") else "image-x-generic" if ext in ("png","jpg","jpeg","gif","webp","svg") else "video-x-generic" if ext in ("mp4","mkv","avi","webm") else "audio-x-generic" if ext in ("mp3","flac","ogg","wav") else "text-x-generic")
-                    if ext=="oppc" and not folder:
+                    if ext in ("oppc","desktop") and not folder:
                         mime=Gio.content_type_guess(name,None)[0]
                         icon=next((x for x in Gio.content_type_get_icon(mime).get_names()
                                    if Gtk.IconTheme.get_default().has_icon(x)),"application-x-executable")
@@ -590,7 +590,10 @@ class Explorer(Gtk.Window):
             return self.info(t("Для запуска нужен совместимый исполняемый файл. Правый клик → OPPC Bridge.","Requires a compatible executable. Right-click → OPPC Bridge.","需要兼容的可执行文件。右键 → OPPC Bridge。"))
         uri=Gio.File.new_for_path(p).get_uri()
         try:
-            if p.endswith(".desktop"):return launch("mousepad",p)
+            if p.endswith(".desktop"):
+                from desktop_tools import link_app
+                try:return link_app(path).launch([],Gdk.Display.get_default().get_app_launch_context())
+                except (ValueError,TypeError,OSError,GLib.Error):return launch("mousepad",p)
             Gio.AppInfo.launch_default_for_uri(uri,None)
             Gtk.RecentManager.get_default().add_item(uri)
         except GLib.Error as e:self.info(e.message)
@@ -628,7 +631,7 @@ class Explorer(Gtk.Window):
                 items.extend([(t("Установить…","Install…","安装…"),lambda:launch("oppc-deb",p)),
                               (t("Проверить совместимость","Check compatibility","检查兼容性"),lambda:launch("oppc-compat",p)),
                               (t("Открыть как архив","Open as archive","作为压缩包打开"),lambda:launch("xarchiver",p))])
-            elif p.endswith(".oppc"):
+            elif p.endswith((".oppc",".desktop")):
                 items.append((t("На панель задач","Pin to taskbar","固定到任务栏"),lambda:launch("oppc-link","--pin",p)))
             else:
                 items.append(("OPPC Bridge",lambda:launch("oppc-compat",p)))

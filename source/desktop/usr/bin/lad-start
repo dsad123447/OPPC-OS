@@ -99,6 +99,7 @@ class Start(Gtk.Application):
         self.tiles.set_selection_mode(Gtk.SelectionMode.NONE)
         self.tiles.set_min_children_per_line(1)
         self.tiles.set_max_children_per_line(4)
+        self.tiles.set_valign(Gtk.Align.START)
         self.tiles.set_homogeneous(True)
         self.tiles.set_row_spacing(6)
         self.tiles.set_column_spacing(6)
@@ -113,6 +114,7 @@ class Start(Gtk.Application):
         tools=Gtk.Box(spacing=4,homogeneous=True)
         for title,icon,command in TOOLS:
             b=Gtk.Button()
+            if not Gtk.IconTheme.get_default().has_icon(icon):icon="applications-system-symbolic"
             b.set_image(Gtk.Image.new_from_icon_name(icon,Gtk.IconSize.LARGE_TOOLBAR))
             b.set_tooltip_text(title)
             b.get_accessible().set_name(title)
