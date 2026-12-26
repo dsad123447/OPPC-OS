@@ -114,8 +114,11 @@ class Start(Gtk.Application):
         tools=Gtk.Box(spacing=4,homogeneous=True)
         for title,icon,command in TOOLS:
             b=Gtk.Button()
-            if not Gtk.IconTheme.get_default().has_icon(icon):icon="applications-system-symbolic"
-            b.set_image(Gtk.Image.new_from_icon_name(icon,Gtk.IconSize.LARGE_TOOLBAR))
+            if icon=="utilities-system-monitor":icon="oppc-system"
+            theme=Gtk.IconTheme.get_default()
+            glyph=next((x for x in (icon+"-symbolic",icon) if theme.has_icon(x)),None)
+            if glyph:b.set_image(Gtk.Image.new_from_icon_name(glyph,Gtk.IconSize.LARGE_TOOLBAR))
+            else:b.set_label(title[:3])
             b.set_tooltip_text(title)
             b.get_accessible().set_name(title)
             b.connect("clicked",self.tool,command)
