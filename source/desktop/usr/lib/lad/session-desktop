@@ -141,7 +141,16 @@ def bookmarks():
     if old!=lines:save(file,"\n".join(lines)+"\n")
     if previous!=labels:save(marker,"\n".join(labels)+"\n")
 
+def refresh_icons():
+    from desktop_tools import set_link_icon
+    marker=STATE/"icons-a4"
+    if marker.exists():return
+    folder=Path(subprocess.check_output(["xdg-user-dir","DESKTOP"],text=True).strip())
+    if folder.is_absolute() and folder!=Path.home():
+        for path in folder.glob("*.oppc"):set_link_icon(path)
+        save(marker,"1")
+
 if __name__=="__main__":
-    for job in (setup_files,shortcuts,write_panel,file_actions,bookmarks):
+    for job in (setup_files,shortcuts,write_panel,file_actions,bookmarks,refresh_icons):
         try:job()
         except (OSError,ValueError,subprocess.SubprocessError) as error:print(job.__name__,error)

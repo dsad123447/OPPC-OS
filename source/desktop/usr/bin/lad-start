@@ -23,16 +23,27 @@ TOOLS = [
     (t("Снимок","Screenshot","截图"), "camera-photo", ["xfce4-screenshooter"]),
     (t("Блокировка","Lock","锁定"), "system-lock-screen", ["oppc-lock"]),
     (t("Язык","Language","语言"), "preferences-desktop-locale", ["lad-language"]),
-    (t("Выключение","Shut Down","关机"), "system-shutdown", ["lad-action","poweroff"]),
+    (t("Питание","Power","电源"), "system-shutdown", ["oppc-updates","--power"]),
 ]
 if Path("/var/lib/lad/guest-enabled").exists() and not Path("/var/lib/lad/owner-ready").exists():
     caption = t("Перезагрузите устройство для настройки профиля.","Restart to finish account setup.","重启设备以完成账户设置。")
     TOOLS.insert(-1, (t("Профиль","Account","账户"), "system-users", ["zenity", "--info", "--text=" + caption]))
 
+def app_image(app,size):
+    icon=app.get_icon()
+    theme=Gtk.IconTheme.get_default()
+    if not icon or not theme.lookup_by_gicon(icon,size,Gtk.IconLookupFlags.FORCE_SIZE):
+        icon=Gio.ThemedIcon.new("application-x-executable")
+    image=Gtk.Image.new_from_gicon(icon,Gtk.IconSize.DIALOG)
+    image.set_pixel_size(size)
+    return image
+
 class Start(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="org.lad.Start")
         self.window = None
+        self.set_inactivity_timeout(15000)
+        self.css_ready=False
 
     def do_activate(self):
         if self.window:
@@ -51,9 +62,11 @@ class Start(Gtk.Application):
         self.window.move(monitor.x + (monitor.width-w)//2, monitor.y+monitor.height-h-10)
         self.window.connect("key-press-event", self.keypress)
         self.window.connect("destroy", self.closed)
-        style = Gtk.CssProvider()
-        style.load_from_path("/usr/share/lad/start.css")
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),style,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        if not self.css_ready:
+            style = Gtk.CssProvider()
+            style.load_from_path("/usr/share/lad/start.css")
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),style,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.css_ready=True
         outer=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=9)
         outer.set_border_width(18)
         self.window.add(outer)
@@ -80,11 +93,22 @@ class Start(Gtk.Application):
         self.mode=0
         scroll=Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
+        self.deck=Gtk.Stack()
+        self.deck.set_vhomogeneous(False)
+        self.tiles=Gtk.FlowBox()
+        self.tiles.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.tiles.set_min_children_per_line(1)
+        self.tiles.set_max_children_per_line(4)
+        self.tiles.set_homogeneous(True)
+        self.tiles.set_row_spacing(6)
+        self.tiles.set_column_spacing(6)
+        self.deck.add_named(self.tiles,"pins")
         self.list=Gtk.ListBox()
         self.list.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self.list.connect("row-activated",lambda _list,row:self.launch(row.app) if hasattr(row,"app") else None)
         self.list.connect("button-press-event",self.context_at_pointer)
-        scroll.add(self.list)
+        self.deck.add_named(self.list,"list")
+        scroll.add(self.deck)
         outer.pack_start(scroll,True,True,0)
         tools=Gtk.Box(spacing=4,homogeneous=True)
         for title,icon,command in TOOLS:
@@ -144,6 +168,28 @@ class Start(Gtk.Application):
                 except (TypeError,GLib.Error):continue
                 if app and app.should_show():self.rows.append(app)
 
+        if not (term or self.mode) and self.rows:
+            for tile in self.tiles.get_children():tile.destroy()
+            for app in self.rows:
+                b=Gtk.Button()
+                b.get_style_context().add_class("tile")
+                box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=7)
+                image=app_image(app,38)
+                box.add(image)
+                name=Gtk.Label(label=app.get_display_name(),max_width_chars=12)
+                name.set_ellipsize(Pango.EllipsizeMode.END)
+                box.add(name)
+                b.set_tooltip_text(app.get_display_name())
+                b.add(box)
+                b.connect("clicked",lambda _,a=app:self.launch(a))
+                if app.get_filename():
+                    b.connect("button-press-event",self.context,app.get_filename())
+                    b.connect("popup-menu",self.shortcut_menu,app.get_filename())
+                self.tiles.add(b)
+            self.tiles.show_all()
+            self.deck.set_visible_child_name("pins")
+            return
+        self.deck.set_visible_child_name("list")
         # Reuse surviving widgets and their menus. Never keep hidden rows alive.
         pins=set(self.pins)
         wanted={app.get_id() for app in self.rows}
@@ -166,8 +212,7 @@ class Start(Gtk.Application):
             row.app=app
             box=Gtk.Box(spacing=12)
             box.set_border_width(4)
-            icon=app.get_icon() or Gio.ThemedIcon.new("application-x-executable")
-            box.pack_start(Gtk.Image.new_from_gicon(icon,Gtk.IconSize.LARGE_TOOLBAR),False,False,0)
+            box.pack_start(app_image(app,24),False,False,0)
             label=Gtk.Label(label=app.get_display_name(),xalign=0)
             label.set_ellipsize(Pango.EllipsizeMode.END)
             box.pack_start(label,True,True,0)
@@ -213,6 +258,11 @@ class Start(Gtk.Application):
         launch=Gtk.MenuItem.new_with_label(t("Открыть","Open","打开"))
         launch.connect("activate",lambda *_: self.launch(Gio.DesktopAppInfo.new_from_filename(filename)))
         menu.append(launch)
+        app=Gio.DesktopAppInfo.new_from_filename(filename)
+        if app and app.get_id() in self.pins:
+            item=Gtk.MenuItem.new_with_label(t("Открепить из Пуска","Unpin from Start","从开始取消固定"))
+            item.connect("activate",self.toggle_pin,app.get_id())
+            menu.append(item)
         exists = filename in panel_pins()
         captions = (
             t("Создать ярлык на рабочем столе","Add desktop shortcut","创建桌面快捷方式"),
@@ -279,7 +329,7 @@ class Start(Gtk.Application):
         if event.keyval==Gdk.KEY_Down and self.entry.has_focus():
             self.refresh()
             if not self.rows:return False
-            self.list.get_row_at_index(0).grab_focus()
+            self.deck.get_visible_child().child_focus(Gtk.DirectionType.TAB_FORWARD)
             return True
         return False
 

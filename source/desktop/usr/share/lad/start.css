@@ -1,9 +1,12 @@
-window { background-color: #111a26; color: #e6edf8; border: 1px solid #354354; }
+window { background-color: #0c162b; color: #e6edf8; border: 1px solid #354354; }
 entry { background: #192637; color: #f4f7ff; min-height: 36px; padding: 1px 12px; border-radius: 5px; border: 1px solid #39495b; }
-entry:focus {border-color:#65cfc6;}
+entry:focus {border-color:#75bdff;}
 button { background: #1d2b3c; color: #e6edf8; border-radius: 5px; box-shadow: none; border:1px solid #304255; }
 button:hover { background-color: #30455f; }
-list { background-color: #111a26; }
+list { background-color: #0c162b; }
 row { padding: 3px 6px; border-radius: 4px; }
 row:hover { background-color: #1e3244; }
-row:selected { background-color: #215465; color:#ffffff; }
+row:selected { background-color: #244397; color:#ffffff; }
+flowbox, flowboxchild { background: transparent; padding: 0; }
+button.tile { background: #142340; border: 1px solid #20385c; border-radius: 12px; padding: 12px 4px; }
+button.tile:hover, button.tile:focus { background: #203d69; border-color: #69aeff; }

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Doom · IWAD · OPPC H3
+Icon=applications-games
+Exec=oppc-game dsda-doom
+Categories=Game;ActionGame;
+NoDisplay=true

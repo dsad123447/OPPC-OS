@@ -6,7 +6,13 @@ from oppc_i18n import t
 TOOLS=t("Инструменты","Tools","工具")
 ART=t("Графика","Graphics","图形")
 MUSIC=t("Музыка","Music","音乐")
+GAMES=t("Игры","Games","游戏")
 CATALOG={
+ "freedoom":("Freedoom I + II",GAMES,t("Две кампании · профиль H3","Two campaigns · H3 preset","双战役 · H3 模式")),
+ "dsda-doom":("Doom · DSDA",GAMES,t("Движок для ваших WAD","Engine for your own WAD files","使用自己的 WAD 文件")),
+ "lbreakouthd":("LBreakoutHD",GAMES,t("Аркада","Brick breaker","打砖块")),
+ "frozen-bubble":("Frozen Bubble",GAMES,t("Головоломка","Puzzle","泡泡龙")),
+ "supertux":("SuperTux",GAMES,t("Платформер","Platform game","平台游戏")),
  "galculator":("Galculator",TOOLS,t("Калькулятор","Calculator","计算器")),
  "geany":("Geany",TOOLS,t("Редактор кода","Code editor","代码编辑器")),
  "ristretto":("Ristretto",ART,t("Просмотр фотографий","Photo viewer","图片查看器")),
@@ -41,8 +47,8 @@ def transaction(action,name,version):
         # dpkg refuses removal if dependents need the application.
         return ["/usr/bin/dpkg","--remove",name]
     if action!="store" or candidates().get(name)!=version:raise ValueError(name)
-    return ["/usr/bin/apt-get","--no-install-recommends","--no-remove",
-            "-o","APT::Get::AllowUnauthenticated=false","install",name+"="+version]
+    return ["/usr/bin/apt-get","--yes","--no-install-recommends","--no-remove",
+            "-o","APT::Get::AllowUnauthenticated=false","install",name+"="+version]+(["dsda-doom"] if name=="freedoom" else [])
 def estimate(name,version):
     args=transaction("store",name,version)
     data=query(args[0],"-s",*args[1:])
@@ -62,5 +68,6 @@ def estimate(name,version):
     return len(packages),size,space
 def launcher(name):
     if name not in CATALOG:raise ValueError(name)
+    if name in ("dsda-doom","freedoom"):return Path("/usr/share/applications/oppc-"+name+".desktop")
     return next((Path(p) for p in query("dpkg-query","-L",name).splitlines()
                  if p.startswith("/usr/share/applications/") and p.endswith(".desktop") and Path(p).is_file()),None)

@@ -165,7 +165,7 @@ class Center(Gtk.Window):
             lan.report(host,STATE)
             return host,m,raw
         self.worker(job,self.offer)
-    def offer(self,result,online=False):
+    def offer(self,result,online=False,after=None):
         host,m,raw=result
         if not m:
             self.finish(t("Установлена актуальная версия OPPC.","OPPC is up to date.", "OPPC 已是最新版本。"))
@@ -174,8 +174,8 @@ class Center(Gtk.Window):
         channel=t("Предварительный выпуск","Prerelease","预发布版本") if m.get("prerelease") else t("Основной выпуск","Release","正式版本")
         prefix="GitHub · "+channel+" · "+m["version"]+"\n\n" if online else ""
         dialog.format_secondary_text(prefix+m["notes"]+"\n\n"+str((m["size"]+1023)//1024)+" KiB")
-        if online:dialog.add_button(t("Только скачать","Download only","仅下载"),Gtk.ResponseType.APPLY)
-        dialog.add_button(t("Скачать и установить","Download and install", "下载并安装"),Gtk.ResponseType.OK)
+        if online and not after:dialog.add_button(t("Только скачать","Download only","仅下载"),Gtk.ResponseType.APPLY)
+        dialog.add_button(AFTER[after] if after else t("Скачать и установить","Download and install", "下载并安装"),Gtk.ResponseType.OK)
         response=dialog.run()
         dialog.destroy()
         save_only=online and response==Gtk.ResponseType.APPLY
@@ -215,6 +215,7 @@ class Center(Gtk.Window):
                 self.finish(t("Подпись и SHA-256 проверены. Файл сохранён","Signature and SHA-256 verified. Saved","签名和 SHA-256 已验证，文件已保存")+"\n"+str(args))
                 return
             if checks.confirm(args[2],m["sha256"],"GitHub" if online else "LAN",self):
+                self.power_request=(after,m["version"]) if after else None
                 self.start(*args)
             else:self.finish(t("Отменено","Cancelled","已取消"))
         self.worker(job,verified,online)
@@ -257,14 +258,77 @@ class Center(Gtk.Window):
         if result is None:return True
         self.installing=False
         self.finish("")
+        request=getattr(self,"power_request",None)
+        self.power_request=None
         previous=self.current
         self.refresh()
         if result or (self.action in ("desktop-update","lan-update","github-update") and previous==self.current):
             self.status.set_text(t("Изменения не подтверждены. Проверьте сообщения APT.","Changes not confirmed. Check APT output.", "无法确认更改。请检查 APT 输出。"))
+        elif request and self.action=="github-update" and self.current==request[1]:
+            sp.Popen(["lad-action",request[0]])
         else:self.status.set_text(t("Готово. После установки обновлений перезагрузите устройство.","Done. Restart after installing updates.", "操作完成。安装更新后请重启设备。"))
         return False
 
+AFTER={"poweroff":t("Обновить и выключить","Update and shut down","更新并关机"),
+       "reboot":t("Обновить и перезагрузить","Update and restart","更新并重启")}
+
+def power():
+    win=Gtk.Window(title=t("Питание","Power","电源"))
+    win.set_position(Gtk.WindowPosition.CENTER)
+    win.set_default_size(360,-1)
+    box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=7,border_width=16)
+    win.add(box)
+    def close(*_):Gtk.main_quit()
+    win.connect("destroy",close)
+    def act(action):
+        sp.Popen(["lad-action",action])
+        win.destroy()
+    def button(label,fn):
+        b=Gtk.Button(label=label)
+        b.connect("clicked",lambda _:fn())
+        box.add(b)
+        b.show()
+    button(t("Перезагрузка","Restart","重启"),lambda:act("reboot"))
+    button(t("Выключение","Shut down","关机"),lambda:act("poweroff"))
+    button(t("Выйти из профиля","Sign out","注销"),lambda:act("logout"))
+    status=Gtk.Label(label=t("Проверяем обновления…","Checking for updates…","正在检查更新…"),wrap=True)
+    box.add(status)
+    win.show_all()
+    def install(action,current,result):
+        win.disconnect_by_func(close)
+        win.destroy()
+        center=Center()
+        if center.current==current:center.offer(result,True,action)
+        else:center.check_github()
+    def available(current,result):
+        if not result[1]:
+            status.set_text(t("Обновлений нет","Up to date","已是最新版本"))
+            return
+        status.set_text(result[1]["tag"])
+        for action,label in AFTER.items():
+            button(label,lambda a=action:install(a,current,result))
+    def probe():
+        for method,action,label in (("CanSuspend","suspend",t("Сон","Sleep","睡眠")),
+                                    ("CanHibernate","hibernate",t("Гибернация","Hibernate","休眠"))):
+            try:
+                allowed=read("busctl","--timeout=2","call","org.freedesktop.login1",
+                    "/org/freedesktop/login1","org.freedesktop.login1.Manager",method)
+                if allowed=='s "yes"':GLib.idle_add(button,label,lambda a=action:act(a))
+            except (OSError,sp.SubprocessError):pass
+        try:
+            current=version()
+            try:preview=(STATE/"github-preview").read_text().strip()=="1"
+            except OSError:preview="~" in current
+            GLib.idle_add(available,current,github.check(current,preview))
+        except Exception:
+            GLib.idle_add(status.set_text,t("Не удалось проверить обновления","Update check unavailable","无法检查更新"))
+    threading.Thread(target=probe,daemon=True).start()
+
 if __name__=="__main__":
+    if "--power" in sys.argv:
+        power()
+        Gtk.main()
+        sys.exit()
     center=Center()
     if "--github" in sys.argv:GLib.idle_add(center.check_github)
     Gtk.main()

@@ -1,0 +1,63 @@
+#!/usr/bin/python3 -I
+"""Local launch profiles. Do not fetch runtimes or commercial game data."""
+import os,sys,shutil,subprocess
+from pathlib import Path
+sys.path.insert(0,"/usr/lib/lad")
+from oppc_i18n import t
+
+def fail(msg):
+    subprocess.run(["zenity","--error","--no-markup","--title=OPPC Games","--text="+msg])
+    raise SystemExit(1)
+
+def select(*options):
+    r=subprocess.run(["zenity",*options],capture_output=True,text=True)
+    if r.returncode:raise SystemExit(0)
+    return r.stdout.rstrip("\n")
+
+def launch(game):
+    if game=="steam":
+        steam=shutil.which("steam")
+        machine=os.uname().machine
+        if machine.startswith("armv") or not steam:
+            tools=[("Steam",steam),("Box86",shutil.which("box86")),("Box64",shutil.which("box64"))]
+            report=[machine]+[name+"   "+(path or "—") for name,path in tools]
+            from bridge import python_target
+            for folder in (Path.home()/".steam/root",Path.home()/".local/share/Steam"):
+                if not folder.is_dir():continue
+                for item in ("ubuntu12_32/steam","ubuntu12_64/steamwebhelper"):
+                    path=folder/item
+                    try:arch=python_target(path) if path.is_file() else "—"
+                    except (ValueError,OSError,KeyError):arch="?"
+                    report.append(item+"   "+arch)
+                break
+            reason=t("Клиент Steam для H3 пока не поддерживается. Box86 не запускает компоненты x86-64.",
+                     "Steam on H3 is unsupported. Box86 cannot run x86-64 components.",
+                     "H3 暂不支持 Steam。Box86 无法运行 x86-64 组件。") if machine.startswith("armv") else t("Клиент Steam не найден.","Steam client not found.","未找到 Steam 客户端。")
+            fail(reason+"\n\n"+"\n".join(report))
+        return [steam]
+    if game=="half-life":
+        engine=shutil.which("xash3d") or shutil.which("xash3d-fwgs")
+        if not engine:fail(t("Установите Xash3D FWGS и игровые модули для ARM.","Install Xash3D FWGS and ARM game modules.","请先安装 Xash3D FWGS 和 ARM 游戏模块。"))
+        valve=Path(select("--file-selection","--directory","--title=Half-Life · valve"))
+        if valve.name!="valve" or not (valve/"liblist.gam").is_file():fail("Half-Life · valve/liblist.gam")
+        os.chdir(valve.parent)
+        return [engine,"-game","valve"]
+    if game not in ("freedoom","dsda-doom"):raise SystemExit(2)
+    engine=shutil.which("dsda-doom",path="/usr/games:/usr/bin")
+    if not engine:fail(t("Установите DSDA-Doom в OPPC Store.","Install DSDA-Doom in OPPC Store.","请在应用商店安装 DSDA-Doom。"))
+    if game=="freedoom":
+        episode=select("--list","--title=Freedoom","--column=Phase","1","2")
+        if episode not in ("1","2"):raise SystemExit(0)
+        wad=Path("/usr/share/games/doom")/("freedoom"+episode+".wad")
+    else:
+        wad=Path(select("--file-selection","--title=Doom · IWAD","--file-filter=*.wad *.WAD"))
+    if not wad.is_file():fail(str(wad))
+    mode=select("--list","--radiolist","--title=OPPC · H3","--column=","--column=px","TRUE","640x480","FALSE","480x360","FALSE","800x600")
+    if mode not in ("480x360","640x480","800x600"):raise SystemExit(0)
+    return [engine,"-iwad",str(wad),"-geom",mode+"w"]
+
+if __name__=="__main__":
+    try:
+        args=launch(sys.argv[1])
+        os.execv(args[0],args)
+    except OSError as exc:fail(str(exc))

@@ -190,9 +190,9 @@ class Explorer(Gtk.Window):
         #oppc notebook tab {padding:2px 6px;}
         #oppc notebook tab:checked {background:SEL;box-shadow:inset 0 -2px ACCENT;}
         #oppc iconview:selected {background:SEL;}
-        """.replace("BASE","#121e2c" if dark else "#eef2f6").replace("SURFACE","#19293b" if dark else "#ffffff")
-        .replace("EDGE","#2b4056" if dark else "#d4dce5").replace("SEL","#204555" if dark else "#cce9f6")
-        .replace("HOVER","#233b50" if dark else "#e0edf7").replace("ACCENT","#62dbcb" if dark else "#006b78")
+        """.replace("BASE","#091223" if dark else "#eef2f6").replace("SURFACE","#111f38" if dark else "#ffffff")
+        .replace("EDGE","#2b4056" if dark else "#d4dce5").replace("SEL","#214580" if dark else "#cce9f6")
+        .replace("HOVER","#233b50" if dark else "#e0edf7").replace("ACCENT","#85caff" if dark else "#006b78")
         .replace("MUTED","#a6bacd" if dark else "#45586d")).encode())
         Gtk.StyleContext.add_provider_for_screen(self.get_screen(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION+1)
     def stop(self,*_):
@@ -411,7 +411,14 @@ class Explorer(Gtk.Window):
                     icon="folder" if folder else ("oppc-link" if ext=="oppc" else "package-x-generic" if ext in ("deb","zip","xz","gz","rar","7z","tar") else "image-x-generic" if ext in ("png","jpg","jpeg","gif","webp","svg") else "video-x-generic" if ext in ("mp4","mkv","avi","webm") else "audio-x-generic" if ext in ("mp3","flac","ogg","wav") else "text-x-generic")
                     if ext=="oppc" and not folder:
                         mime=Gio.content_type_guess(name,None)[0]
-                        icon=Gio.content_type_get_icon(mime).get_names()[0]
+                        icon=next((x for x in Gio.content_type_get_icon(mime).get_names()
+                                   if Gtk.IconTheme.get_default().has_icon(x)),"application-x-executable")
+                        try:
+                            from desktop_tools import link_app
+                            app_icon=link_app(Path(p)).get_icon()
+                            if isinstance(app_icon,Gio.ThemedIcon):
+                                icon=next((x for x in app_icon.get_names() if Gtk.IconTheme.get_default().has_icon(x)),icon)
+                        except (OSError,ValueError,TypeError,AttributeError,GLib.Error):pass
                     minute=stamp//60
                     if minute not in dates:
                         if len(dates)>=128:dates.clear()
@@ -556,9 +563,31 @@ class Explorer(Gtk.Window):
         self.info(t("Том недоступен. Обновите список или откройте Thunar.","Volume unavailable. Refresh or open Thunar.","卷不可用。请刷新或打开 Thunar。"))
     def open(self,p):
         if os.path.isdir(p):return self.go(p)
-        if p.endswith(".oppc"):return launch("oppc-link",p)
+        if p.endswith(".oppc"):
+            from desktop_tools import link_app
+            try:return link_app(Path(p)).launch([],Gdk.Display.get_default().get_app_launch_context())
+            except (ValueError,TypeError,OSError,GLib.Error):
+                return self.info(t("Создайте ярлык заново из Пуска.","Recreate this shortcut from Start.","请从开始菜单重新创建快捷方式。"))
         if p.lower().endswith(".deb"):return launch("oppc-deb",p)
-        if p.lower().endswith((".exe",".elf")):return launch("oppc-compat",p)
+        path=Path(p)
+        if path.suffix.lower()==".desktop" and path.resolve().parent==Path("/usr/share/applications"):
+            try:return Gio.DesktopAppInfo.new_from_filename(p).launch([],None)
+            except (TypeError,AttributeError,GLib.Error) as e:return self.info(str(e))
+        if path.is_file() and os.access(p,os.X_OK):
+            try:
+                with path.open("rb") as f:header=f.read(4)
+                if header==b"\x7fELF" or header.startswith(b"#!"):
+                    ask=Gtk.MessageDialog(transient_for=self,modal=True,buttons=Gtk.ButtonsType.OK_CANCEL,
+                        text=t("Запустить программу?","Run program?","运行程序？"))
+                    ask.format_secondary_text(p)
+                    ask.set_default_response(Gtk.ResponseType.CANCEL)
+                    yes=ask.run()==Gtk.ResponseType.OK
+                    ask.destroy()
+                    if yes:subprocess.Popen([os.path.abspath(p)],cwd=path.parent,start_new_session=True)
+                    return
+            except OSError as exc:return self.info(str(exc)+" · OPPC Bridge")
+        if path.suffix.lower() in (".elf",".exe"):
+            return self.info(t("Для запуска нужен совместимый исполняемый файл. Правый клик → OPPC Bridge.","Requires a compatible executable. Right-click → OPPC Bridge.","需要兼容的可执行文件。右键 → OPPC Bridge。"))
         uri=Gio.File.new_for_path(p).get_uri()
         try:
             if p.endswith(".desktop"):return launch("mousepad",p)

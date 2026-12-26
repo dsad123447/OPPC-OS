@@ -79,6 +79,30 @@ def panel_pid_file():
     return Path(os.environ["XDG_RUNTIME_DIR"]) / ("lad-panel-" + os.environ["DISPLAY"].replace("/", "_") + ".pid")
 
 
+def link_app(path):
+    import re
+    from gi.repository import Gio
+    if not path.is_file() or path.stat().st_size>80:raise ValueError()
+    token=re.fullmatch(r"OPPC1 ([a-f0-9]{64})\n",path.read_text("ascii"))
+    if not token:raise ValueError()
+    source=Path((STATE/"links"/token[1]).read_text())
+    if not source.is_absolute() or source.suffix!=".desktop" or not source.is_file():raise ValueError()
+    app=Gio.DesktopAppInfo.new_from_filename(str(source))
+    if not app:raise ValueError()
+    return app
+
+def set_link_icon(path):
+    from gi.repository import Gio,GLib
+    try:
+        icon=link_app(path).get_icon()
+        file=Gio.File.new_for_path(str(path))
+        key="metadata::custom-icon-name"
+        if isinstance(icon,Gio.ThemedIcon):
+            file.set_attribute_string(key,icon.get_names()[0],Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,None)
+        elif isinstance(icon,Gio.FileIcon):
+            file.set_attribute_string("metadata::custom-icon",icon.get_file().get_uri(),Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,None)
+    except (OSError,ValueError,TypeError,AttributeError,GLib.Error):pass
+
 def desktop_shortcut(entry, desktop=None, label=None):
     source = Path(entry)
     if desktop is None:
@@ -110,6 +134,8 @@ def desktop_shortcut(entry, desktop=None, label=None):
         except OSError:
             path.unlink(missing_ok=True)
             raise
+        try:set_link_icon(path)
+        except ImportError:pass
         return path
     raise FileExistsError(label)
 

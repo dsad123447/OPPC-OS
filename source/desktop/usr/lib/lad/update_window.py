@@ -30,7 +30,7 @@ def password():
     entry.set_text("")
     dlg.destroy()
 
-def run(args,legacy=False):
+def run(args,legacy=False,package=False):
     win=Gtk.Window(title="OPPC · "+t("Установка","Installation","安装"))
     win.set_default_size(620,340)
     win.set_position(Gtk.WindowPosition.CENTER)
@@ -62,6 +62,7 @@ def run(args,legacy=False):
         bar.set_fraction(0 if code else 1)
         done.set_sensitive(True)
         status.set_text(t("Ошибка. Подробности ниже.","Installation failed. See below.","安装失败，详情见下方。") if code else
+                        t("Готово","Done","完成") if package else
                         t("Готово. Перезапустите OPPC.","Done. Restart OPPC.","已完成，请重启 OPPC。"))
     def worker():
         try:
@@ -97,11 +98,11 @@ def bootstrap():
     raw=(folder/"OPPC-armhf.json").read_bytes()
     m=github_updates.verify(raw)
     path=folder/m["file"]
-    if m["tag"]!="v0.3.0-alpha3" or path.stat().st_size!=m["size"]:raise ValueError("OPPC release mismatch")
+    if m["tag"]!="v0.3.0-alpha4" or path.stat().st_size!=m["size"]:raise ValueError("OPPC release mismatch")
     with path.open("rb") as f:digest=hashlib.file_digest(f,"sha256").hexdigest()
     if digest!=m["sha256"]:raise ValueError("SHA-256 mismatch")
     if sp.call(["zenity","--question","--default-cancel","--title=OPPC","--text="+
-             t("Установить подписанное обновление OPPC 0.3.0 Alpha 3?","Install signed OPPC 0.3.0 Alpha 3?","安装已签名的 OPPC 0.3.0 Alpha 3 更新？")]):return 1
+             t("Установить подписанное обновление OPPC 0.3.0 Alpha 4?","Install signed OPPC 0.3.0 Alpha 4?","安装已签名的 OPPC 0.3.0 Alpha 4 更新？")]):return 1
     return run(["/usr/lib/lad/apply-update",str(path),digest,base64.b64encode(raw).decode(),"github"],True)
 
 if __name__=="__main__":

@@ -7,12 +7,9 @@ from oppc_i18n import t
 from desktop_tools import STATE,modify_panel
 try:
     link=Path(sys.argv[-1])
-    if not link.is_file() or link.stat().st_size>80:raise ValueError()
-    token=re.fullmatch(r"OPPC1 ([a-f0-9]{64})\n",link.read_text("ascii"))
-    if not token: raise ValueError()
-    source=Path((STATE/"links"/token[1]).read_text())
-    if not source.is_absolute() or source.suffix!=".desktop" or not source.is_file():raise ValueError()
-    app=Gio.DesktopAppInfo.new_from_filename(str(source))
+    from desktop_tools import link_app
+    app=link_app(link)
+    source=Path(app.get_filename())
     if sys.argv[1]=="--pin": modify_panel(source)
     else: app.launch([],None)
 except (ValueError,TypeError,OSError,GLib.Error,IndexError):

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Freedoom · OPPC H3
+Icon=applications-games
+Exec=oppc-game freedoom
+Categories=Game;ActionGame;
+NoDisplay=true

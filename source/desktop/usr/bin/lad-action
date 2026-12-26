@@ -54,8 +54,10 @@ elif action == "desktop":
     os.execlp("wmctrl", "wmctrl", "-k", "off" if state.endswith("= 1") else "on")
 elif action == "calendar":
     os.execlp("zenity", "zenity", "--calendar", "--title="+t("Календарь","Calendar","日历"), "--text="+datetime.date.today().strftime("%x"))
-elif action in ("logout", "poweroff", "reboot"):
+elif action in ("logout", "poweroff", "reboot","suspend","hibernate"):
     titles = {
+        "suspend": t("Перейти в сон?","Sleep now?","进入睡眠？"),
+        "hibernate": t("Перейти в гибернацию?","Hibernate now?","进入休眠？"),
         "logout": t("Завершить сеанс?","Sign out?","要注销吗？"),
         "poweroff": t("Выключить компьютер?","Shut down the computer?","要关机吗？"),
         "reboot": t("Перезагрузить компьютер?","Restart the computer?","要重启吗？")
