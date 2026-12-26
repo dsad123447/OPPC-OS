@@ -4,7 +4,7 @@
   <item label="Start"><action name="Execute"><command>lad-start</command></action></item>
   <item label="This PC"><action name="Execute"><command>oppc-home</command></action></item>
   <item label="Files"><action name="Execute"><command>oppc-home --home</command></action></item>
-  <item label="Terminal"><action name="Execute"><command>xterm</command></action></item>
+  <item label="Terminal"><action name="Execute"><command>oppc-terminal</command></action></item>
   <separator/>
   <item label="Run…"><action name="Execute"><command>oppc-run</command></action></item>
   <item label="Task Manager"><action name="Execute"><command>oppc-tasks</command></action></item>

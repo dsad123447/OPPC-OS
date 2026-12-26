@@ -100,4 +100,22 @@
 <glob pattern="Drives and file systems.oppc" weight="100"/>
 <glob pattern="Диски и файловые системы.oppc" weight="100"/>
 <glob pattern="磁盘和文件系统.oppc" weight="100"/>
-</mime-type></mime-info>
+</mime-type>
+<mime-type type="application/x-oppc-link-store">
+<sub-class-of type="application/x-oppc-link"/><icon name="oppc-store"/>
+<glob pattern="OPPC Store.oppc" weight="100"/>
+<glob pattern="Магазин OPPC.oppc" weight="100"/>
+<glob pattern="OPPC 应用商店.oppc" weight="100"/>
+</mime-type>
+<mime-type type="application/x-oppc-link-terminal">
+<sub-class-of type="application/x-oppc-link"/><icon name="oppc-terminal"/>
+<glob pattern="OPPC Terminal.oppc" weight="100"/>
+<glob pattern="Терминал OPPC.oppc" weight="100"/>
+<glob pattern="OPPC 终端.oppc" weight="100"/>
+</mime-type>
+<mime-type type="application/x-oppc-link-browser">
+<sub-class-of type="application/x-oppc-link"/><icon name="firefox-esr"/>
+<glob pattern="Firefox ESR.oppc" weight="100"/>
+<glob pattern="Firefox.oppc" weight="100"/>
+</mime-type>
+</mime-info>

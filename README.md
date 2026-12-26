@@ -1,8 +1,8 @@
 <p align="center"><img src="oppc.svg" width="76" alt="OPPC"></p>
 
-# OPPC OS v0.3.0 Alpha 1
+# OPPC OS v0.3.0 Alpha 2
 
-**[Обновление · Update · 更新](https://github.com/dsad123447/OPPC-OS/releases/tag/v0.3.0-alpha1)** · [Проверки и ограничения · Tests · 测试](ALPHA-030.md)
+**[Обновление · Update · 更新](https://github.com/dsad123447/OPPC-OS/releases/tag/v0.3.0-alpha2)** · [Установка без XTerm · Install without XTerm · 图形安装](ALPHA-030-2.md) · [Замеры Alpha 1](ALPHA-030.md)
 
 **RU** На 0.2.9 Dev 3 откройте Центр обновлений, включите предварительные выпуски и проверьте GitHub. После установки перезагрузите плату. Для чистой установки сначала используйте образ Dev 3 ниже.
 

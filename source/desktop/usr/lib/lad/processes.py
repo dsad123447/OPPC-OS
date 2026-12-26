@@ -22,6 +22,19 @@ def _load_native():
         return lib
     except (OSError,AttributeError):return None
 _native=_load_native()
+def system_sample():
+    if _native and hasattr(_native,"oppc_system_v1"):
+        import ctypes as ct
+        fn=_native.oppc_system_v1
+        fn.argtypes=[ct.POINTER(ct.c_int64),ct.c_size_t]
+        fn.restype=ct.c_bool
+        data=(ct.c_int64*7)()
+        if fn(data,len(data)):
+            mem=dict(zip(("MemTotal","MemAvailable","SwapTotal","SwapFree"),data[2:6]))
+            temp=None if data[6]==-(1<<63) else data[6]/1000
+            return (data[0],data[1]),mem,temp
+    temp=next(temperatures(),None)
+    return cpu_ticks(),memory(),temp[1] if temp else None
 def snapshot():
     if _native:
         import ctypes as ct
@@ -46,11 +59,10 @@ class Samples:
         self.cpu=None
         self.series=deque(maxlen=40)
     def collect(self):
-        ticks=cpu_ticks()
+        ticks,mem,self.temperature=system_sample()
         delta=ticks[0]-self.cpu[0] if self.cpu else 0
         usage=cpu_percent(self.cpu,ticks) if delta>0 else 0
         self.cpu=ticks
-        mem=memory()
         ram=100*(1-mem["MemAvailable"]/mem["MemTotal"])
         self.series.append((usage,ram))
         now={}

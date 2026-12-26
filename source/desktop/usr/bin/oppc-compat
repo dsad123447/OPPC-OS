@@ -31,7 +31,7 @@ def main():
                     choice=sp.run(["zenity","--list","--title=OPPC Bridge","--column=Runtime",*options],text=True,capture_output=True)
                     engine=choice.stdout.strip()
                     if choice.returncode==0 and engine in options:
-                        sp.Popen(["xterm","-hold","-T","OPPC Bridge","-e",runner,engine,str(path.resolve())])
+                        sp.Popen(["oppc-terminal","-hold","-T","OPPC Bridge","-e",runner,engine,str(path.resolve())])
                 return
     if os.getenv("DISPLAY"):sp.run(['zenity','--info','--no-markup','--title=OPPC Bridge','--text='+text])
     else:print(text)

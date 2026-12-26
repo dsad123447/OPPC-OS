@@ -8,4 +8,4 @@ Profiles=local;
 [X-Action-Profile local]
 SelectionCount==1
 MimeTypes=inode/directory;
-Exec=xterm -e /usr/lib/lad/terminal-here %f
+Exec=oppc-terminal -e /usr/lib/lad/terminal-here %f

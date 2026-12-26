@@ -22,10 +22,13 @@ case "$1" in
     update) set -- apt update;;
     *) exit 2;;
 esac
-exec xterm -u8 -T "OPPC · $1" -geometry 88x25 -bg '#121927' -fg white -e bash -c '
+if [[ "$1" == /usr/lib/lad/apply-update ]]; then
+    exec /usr/bin/python3 -I /usr/lib/lad/update_window.py "$@"
+fi
+export SUDO_ASKPASS=/usr/lib/lad/askpass
+exec oppc-terminal -T "OPPC · $1" -e bash -c '
 . /usr/lib/lad/i18n.sh
-echo "$(tr_ui "Пароль при вводе скрыт" "Password input is hidden" "输入密码时不会显示字符")"
-sudo -- "$@"; code=$?
+sudo -A -- "$@"; code=$?
 if ((code)); then echo "$(tr_ui Ошибка Error 错误) $code"; else echo "$(tr_ui Готово Done 完成)"; fi
 read -rp "$(tr_ui "Нажмите Enter…" "Press Enter…" "按 Enter 键…")"
 exit "$code"' oppc "$@"

@@ -6,7 +6,7 @@ gi.require_version("Gdk","3.0")
 from gi.repository import Gtk,GLib,Gdk,GdkPixbuf
 sys.path.insert(0,"/usr/lib/lad")
 from visual import style,title as heading
-from processes import process,Samples,close_process,temperatures,_native
+from processes import process,Samples,close_process,_native
 from oppc_i18n import t, error_text
 STATES={
     "R":t("Работает","Running","运行中"),
@@ -132,8 +132,8 @@ class Manager(Gtk.Application):
             self.last.pop(key,None)
         mem=self.samples.mem
         cpu,ram=self.samples.series[-1]
-        temp=next(temperatures(),None)
-        sensor=f"   ·   {temp[1]:.1f} °C" if temp else ""
+        temp=self.samples.temperature
+        sensor=f"   ·   {temp:.1f} °C" if temp is not None else ""
         self.stats.set_markup(f'<b><span foreground="#48b7a9">{CPU}   {cpu:.0f}%</span>       <span foreground="#968cec">{RAM}   {ram:.0f}%</span></b>      {(mem["MemTotal"]-mem["MemAvailable"])//2**20} / {mem["MemTotal"]//2**20} MiB   ·   {SWAP} {(mem["SwapTotal"]-mem["SwapFree"])//2**20} MiB'+sensor)
         self.update_count()
         self.draw_graph()

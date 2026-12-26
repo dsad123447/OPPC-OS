@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=OPPC Terminal
+Name[ru]=Терминал OPPC
+Name[zh_CN]=OPPC 终端
+Comment=Ctrl+Alt+T
+Exec=oppc-terminal
+Icon=oppc-terminal
+Terminal=false
+Categories=System;TerminalEmulator;

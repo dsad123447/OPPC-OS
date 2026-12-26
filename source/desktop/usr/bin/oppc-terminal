@@ -1,0 +1,89 @@
+#!/usr/bin/python3
+import gi,os,sys,subprocess as sp
+from pathlib import Path
+sys.path.insert(0,"/usr/lib/lad")
+from oppc_i18n import t
+gi.require_version("Gtk","3.0")
+from gi.repository import Gtk,Gdk,Pango,GLib
+args=sys.argv[1:]
+title=t("Терминал OPPC","OPPC Terminal","OPPC 终端")
+hold=False
+folder=str(Path.home())
+while args:
+    opt=args.pop(0)
+    if opt=="-e":break
+    if opt=="-hold":hold=True
+    elif opt=="-T":title=args.pop(0)
+    elif opt=="--directory":folder=args.pop(0)
+    else:sys.exit(2)
+if not os.path.isdir(folder):sys.exit(2)
+try:
+    gi.require_version("Vte","2.91")
+    from gi.repository import Vte
+except (ValueError,ImportError):
+    if not args and not sp.call(["zenity","--question","--title="+title,"--text="+t(
+            "Установить терминал OPPC на базе VTE? Нужен интернет. При отмене откроется резервный терминал.",
+            "Install OPPC Terminal with VTE? Internet required. Cancel opens the fallback terminal.",
+            "联网安装 VTE 终端？取消将打开备用终端。")]):
+        if not sp.call(["/usr/bin/python3","-I","/usr/lib/lad/update_window.py","/usr/bin/apt-get","-y","--no-remove","--no-install-recommends","install","gir1.2-vte-2.91"]):
+            os.execv("/usr/bin/oppc-terminal",sys.argv)
+    os.chdir(folder)
+    os.execvp("xterm",["xterm","-u8","-fa","DejaVu Sans Mono","-fs","14","-bg","#101825","-fg","#edf6fa","-cr","#66dace","-T",title]+(["-hold"] if hold else [])+(["-e",*args] if args else []))
+
+win=Gtk.Window(title=title)
+display=Gdk.Display.get_default()
+screen=(display.get_primary_monitor() or display.get_monitor(0)).get_workarea()
+win.set_default_size(min(850,screen.width-40),min(520,screen.height-60))
+win.set_icon_name("utilities-terminal")
+box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+win.add(box)
+bar=Gtk.Box(spacing=5,border_width=5)
+box.pack_start(bar,False,False,0)
+term=Vte.Terminal()
+term.set_scrollback_lines(2000)
+term.set_font(Pango.FontDescription("DejaVu Sans Mono 13"))
+def color(value):
+    rgba=Gdk.RGBA()
+    rgba.parse(value)
+    return rgba
+term.set_color_background(color("#101825"))
+term.set_color_foreground(color("#edf6fa"))
+term.set_color_cursor(color("#66dace"))
+term.set_scroll_on_keystroke(True)
+term.set_scroll_on_output(False)
+def zoom(delta):
+    term.set_font_scale(max(.7,min(2.4,term.get_font_scale()+delta)))
+copy=lambda:term.copy_clipboard_format(Vte.Format.TEXT)
+for label,fn in [(t("Копировать","Copy","复制"),copy),(t("Вставить","Paste","粘贴"),term.paste_clipboard),
+                 ("−",lambda:zoom(-.1)),("+",lambda:zoom(.1))]:
+    btn=Gtk.Button(label=label)
+    btn.set_focus_on_click(False)
+    btn.connect("clicked",lambda _,action=fn:action())
+    bar.add(btn)
+row=Gtk.Box()
+box.pack_start(row,True,True,0)
+row.pack_start(term,True,True,0)
+row.pack_end(Gtk.Scrollbar(orientation=Gtk.Orientation.VERTICAL,adjustment=term.get_vadjustment()),False,False,0)
+def key(_,event):
+    if not event.state&Gdk.ModifierType.CONTROL_MASK:return False
+    k=Gdk.keyval_name(event.keyval)
+    if k in ("plus","equal","KP_Add"):zoom(.1)
+    elif k in ("minus","KP_Subtract"):zoom(-.1)
+    elif event.state&Gdk.ModifierType.SHIFT_MASK and k in ("C","Cyrillic_ES"):copy()
+    elif event.state&Gdk.ModifierType.SHIFT_MASK and k in ("V","Cyrillic_EM"):term.paste_clipboard()
+    else:return False
+    return True
+term.connect("key-press-event",key)
+status=1
+def ended(_,code):
+    global status
+    status=os.waitstatus_to_exitcode(code)
+    if not hold:win.destroy()
+    else:win.set_title(title+" · "+str(status))
+term.connect("child-exited",ended)
+win.connect("destroy",Gtk.main_quit)
+win.show_all()
+term.grab_focus()
+term.spawn_sync(Vte.PtyFlags.DEFAULT,folder,args or ["/bin/bash"],None,GLib.SpawnFlags.SEARCH_PATH,None,None,None)
+Gtk.main()
+sys.exit(status)

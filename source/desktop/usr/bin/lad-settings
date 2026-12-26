@@ -41,7 +41,7 @@ class Settings(Gtk.Application):
         self.button(updates,tr("Проверить обновления на GitHub","Check GitHub for updates","检查 GitHub 更新"),lambda:self.open("oppc-updates","--github"))
         self.button(updates,tr("Центр обновлений","Update Center", "更新中心"),lambda:self.open("oppc-updates"))
         self.button(updates,tr("Язык и тема профиля","Profile language and theme", "个人语言和主题"),lambda:self.open("oppc-welcome"))
-        self.button(updates,tr("Изменить пароль","Change password", "更改密码"),lambda:self.open("xterm","-u8","-T",tr("OPPC · Пароль","OPPC · Password","OPPC · 密码"),"-e","passwd"))
+        self.button(updates,tr("Изменить пароль","Change password", "更改密码"),lambda:self.open("oppc-terminal","-T",tr("OPPC · Пароль","OPPC · Password","OPPC · 密码"),"-e","passwd"))
         self.window.show_all()
         self.cancel.set_sensitive(False)
         self.tabs.set_current_page(self.initial)
@@ -151,7 +151,7 @@ class Settings(Gtk.Application):
 
     def performance(self):
         box=self.page(tr("Устройство","Device", "设备"))
-        self.status(box,"OPPC OS v0.3.0 Alpha 1   •   " + os.uname().machine)
+        self.status(box,"OPPC OS v0.3.0 Alpha 2   •   " + os.uname().machine)
         self.choice(box,tr("Тема GTK после входа","GTK theme on next login", "下次登录时使用的 GTK 主题"),[("dark",tr("Аврора · тёмная","Aurora Dark","极光 · 深色")),("light",tr("Аврора · светлая","Aurora Light","极光 · 浅色"))],"theme","dark")
         self.choice(box,tr("Высота видео по ссылке","Online video height", "在线视频分辨率"),[(x,x+"p") for x in ("360","480","720")],"video-height","480")
         if Path("/usr/local/sbin/oppc-swap").exists():

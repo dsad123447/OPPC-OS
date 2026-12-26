@@ -18,3 +18,6 @@ application/x-oppc-link-run=oppc-link.desktop;
 application/x-oppc-link-deb=oppc-link.desktop;
 application/x-oppc-link-backgrounds=oppc-link.desktop;
 application/x-oppc-link-drives=oppc-link.desktop;
+application/x-oppc-link-store=oppc-link.desktop
+application/x-oppc-link-terminal=oppc-link.desktop
+application/x-oppc-link-browser=oppc-link.desktop

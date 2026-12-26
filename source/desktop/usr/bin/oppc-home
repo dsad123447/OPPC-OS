@@ -609,6 +609,8 @@ class Explorer(Gtk.Window):
         if self.clip:items.append((PASTE,self.paste))
         if not paths:items.extend([(NEW,self.create),(UNPIN if self.path in self.pins else PIN,lambda:self.pin(self.path)),(t("Обновить","Refresh","刷新"),self.reload)])
         target=paths[0] if len(paths)==1 else self.path
+        if os.path.isdir(target):
+            items.append((t("Открыть в терминале","Open in Terminal","在终端打开"),lambda:launch("oppc-terminal","--directory",target)))
         items.extend([(None,None),(t("Открыть в Thunar","Open in Thunar","在 Thunar 中打开"),lambda:launch("thunar",self.path)),(PROPS,lambda:self.dbus("DisplayFileProperties","s",[Path(target).as_uri()]))])
         self.popup(items,event)
     def dbus(self,method,signature,args,done=None):

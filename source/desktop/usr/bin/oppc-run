@@ -95,7 +95,7 @@ class Run(Gtk.Window):
             if self.apps is None:self.apps=[a for a in Gio.AppInfo.get_all() if a.should_show() and a.get_id()]
             self.items.extend([a for a in self.apps if q in (a.get_display_name()+" "+a.get_id()).casefold()][:10])
         elif not q:
-            for name in ["oppc-home","lad-system","lad-settings","oppc-updates","oppc-backgrounds"]:
+            for name in ["oppc-home","oppc-terminal","oppc-store","lad-settings","lad-system"]:
                 try:self.items.append(Gio.DesktopAppInfo.new(name+".desktop"))
                 except (TypeError,GLib.Error):continue
         for obj in self.items:

@@ -14,6 +14,8 @@ bindings={
     "W-space": ("Execute","lad-start"),
     "W-i": ("Execute","lad-settings"),
     "W-r": ("Execute","oppc-run"),
+    "C-A-t": ("Execute","oppc-terminal"),
+    "W-u": ("Execute","oppc-updates"),
     "W-Down": ("Unmaximize",None),
     "W-e": ("Execute","oppc-home"),
     "W-b": ("Execute","firefox-esr"),

@@ -30,6 +30,51 @@ pub extern "C" fn oppc_snapshot_v1()->*mut c_char {
     CString::new(rows).map_or(std::ptr::null_mut(),CString::into_raw)
 }
 
+fn system_sample() -> Option<[i64; 7]> {
+    let stat = fs::read_to_string("/proc/stat").ok()?;
+    let mut fields = stat.lines().next()?.split_ascii_whitespace();
+    if fields.next()? != "cpu" {return None}
+    let mut out = [0i64; 7];
+    for i in 0..8 {
+        let value = fields.next()?.parse::<i64>().ok()?;
+        out[0] += value;
+        if i == 3 || i == 4 {out[1] += value}
+    }
+    let mem = fs::read_to_string("/proc/meminfo").ok()?;
+    for line in mem.lines() {
+        let mut words = line.split_ascii_whitespace();
+        let idx = match words.next() {
+            Some("MemTotal:") => 2, Some("MemAvailable:") => 3,
+            Some("SwapTotal:") => 4, Some("SwapFree:") => 5, _ => continue
+        };
+        out[idx] = words.next()?.parse::<i64>().ok()?.checked_mul(1024)?;
+    }
+    if out[2]<=0 || out[3]>out[2] {return None}
+    out[6] = i64::MIN;
+    if let Ok(entries) = fs::read_dir("/sys/class/thermal") {
+        let mut zones: Vec<_> = entries.flatten().filter(|z|
+            z.file_name().to_string_lossy().starts_with("thermal_zone")).map(|z|z.path()).collect();
+        zones.sort();
+        for zone in zones {
+            if let Some(value) = fs::read_to_string(zone.join("temp")).ok()
+                .and_then(|s|s.trim().parse::<i64>().ok()).filter(|v|(-50000..=150000).contains(v)) {
+                out[6]=value;
+                break
+            }
+        }
+    }
+    Some(out)
+}
+
+/// Caller supplies seven writable i64 slots. Temperature is in millidegrees.
+#[no_mangle]
+pub unsafe extern "C" fn oppc_system_v1(dst:*mut i64,len:usize)->bool {
+    if dst.is_null() || len<7 {return false}
+    let Some(values)=system_sample() else {return false};
+    std::ptr::copy_nonoverlapping(values.as_ptr(),dst,7);
+    true
+}
+
 // Only pass a live pointer returned by oppc_snapshot_v1, exactly once.
 #[no_mangle]
 pub unsafe extern "C" fn oppc_free_v1(p:*mut c_char) {

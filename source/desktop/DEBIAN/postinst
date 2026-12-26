@@ -27,7 +27,7 @@ if [ -e "$state/guest-enabled" ] && [ ! -e "$state/owner-ready" ] &&
     fi
 fi
 if [ -f /etc/armbian-release ] && grep -Eq '^PRETTY_NAME="OPPC OS (2\.|v0\.)' /etc/os-release; then
-    sed -i 's/^PRETTY_NAME="OPPC OS [^"]*"/PRETTY_NAME="OPPC OS v0.3.0 Alpha 1 · Debian 13 (Armbian)"/' /etc/os-release
-    if grep -Eq '^OPPC OS (2\.|v0\.)' /etc/issue; then printf 'OPPC OS v0.3.0 Alpha 1 \\l\n' >/etc/issue; fi
+    sed -i 's/^PRETTY_NAME="OPPC OS [^"]*"/PRETTY_NAME="OPPC OS v0.3.0 Alpha 2 · Debian 13 (Armbian)"/' /etc/os-release
+    if grep -Eq '^OPPC OS (2\.|v0\.)' /etc/issue; then printf 'OPPC OS v0.3.0 Alpha 2 \\l\n' >/etc/issue; fi
 fi
 if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi

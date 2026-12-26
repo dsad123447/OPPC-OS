@@ -4,7 +4,7 @@
   <item label="开始"><action name="Execute"><command>lad-start</command></action></item>
   <item label="此电脑"><action name="Execute"><command>oppc-home</command></action></item>
   <item label="文件"><action name="Execute"><command>oppc-home --home</command></action></item>
-  <item label="终端"><action name="Execute"><command>xterm</command></action></item>
+  <item label="终端"><action name="Execute"><command>oppc-terminal</command></action></item>
   <separator/>
   <item label="运行…"><action name="Execute"><command>oppc-run</command></action></item>
   <item label="任务管理器"><action name="Execute"><command>oppc-tasks</command></action></item>

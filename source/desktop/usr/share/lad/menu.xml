@@ -4,7 +4,7 @@
   <item label="Пуск"><action name="Execute"><command>lad-start</command></action></item>
   <item label="Этот компьютер"><action name="Execute"><command>oppc-home</command></action></item>
   <item label="Файлы"><action name="Execute"><command>oppc-home --home</command></action></item>
-  <item label="Терминал"><action name="Execute"><command>xterm</command></action></item>
+  <item label="Терминал"><action name="Execute"><command>oppc-terminal</command></action></item>
   <separator/>
   <item label="Выполнить…"><action name="Execute"><command>oppc-run</command></action></item>
   <item label="Диспетчер задач"><action name="Execute"><command>oppc-tasks</command></action></item>

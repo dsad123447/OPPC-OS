@@ -34,6 +34,7 @@ with tempfile.TemporaryDirectory(dir="/var/tmp") as tmp:
     sp.run(["dpkg","--compare-versions",new,"gt",current()],check=True)
     os.chmod(tmp,0o711)
     target.chmod(0o644)
-    sp.run(["apt","--no-remove","--no-install-recommends","install",str(target)],check=True)
+    sp.run(["apt-get","-y","--no-remove","--no-install-recommends","install",str(target)],
+           env=dict(os.environ,DEBIAN_FRONTEND="noninteractive"),check=True)
     if current()!=new or get("dpkg-query","-W","-f=${Status}","lad-desktop")!="install ok installed":
         sys.exit("Incomplete installation")

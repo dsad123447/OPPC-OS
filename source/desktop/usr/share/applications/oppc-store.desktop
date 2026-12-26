@@ -4,6 +4,6 @@ Name=OPPC Store
 Name[ru]=Магазин OPPC
 Name[zh_CN]=OPPC 应用商店
 Exec=oppc-store
-Icon=oppc-apps
+Icon=oppc-store
 Terminal=false
 Categories=System;PackageManager;
