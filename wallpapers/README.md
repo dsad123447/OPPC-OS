@@ -1,5 +1,7 @@
 # OPPC OS · Обои / Wallpapers / 壁纸
 
+[Новые обои в Telegram · New wallpapers on Telegram · Telegram 新壁纸](https://t.me/oppc_os)
+
 [![Орби тянется к логотипу OPPC над рассветом на орбите / Orbi above the sunrise / 日出时的 Orbi](previews/Orbi.jpg)](Orbi.png)
 
 **Орби на орбите · Orbi in Orbit · 轨道上的 Orbi**

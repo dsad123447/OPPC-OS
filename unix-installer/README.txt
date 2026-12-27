@@ -1,4 +1,5 @@
 OPPC OS • Orange Pi PC v1.3 • Allwinner H3 • 32-bit ARM
+Telegram · https://t.me/oppc_os
 
 Русский
 

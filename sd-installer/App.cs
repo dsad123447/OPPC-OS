@@ -59,6 +59,13 @@ namespace LadSD {
             var flash=new Button{Width=480,Height=46,FlatStyle=FlatStyle.Flat,Margin=new Padding(3,22,3,7)};
             var warning=new Label{AutoSize=true,MaximumSize=new Size(480,0),ForeColor=Color.PeachPuff};
             grid.Controls.Add(save);grid.Controls.Add(note);grid.Controls.Add(flash);grid.Controls.Add(warning);
+            const string channel="https://t.me/oppc_os";
+            var telegram=new LinkLabel{AutoSize=true,Text="Telegram   ·   "+channel,LinkColor=Color.FromArgb(115,223,209),ActiveLinkColor=Color.White,Margin=new Padding(3,14,3,0)};
+            telegram.LinkClicked+=(o,e)=>{
+                try { Process.Start(new ProcessStartInfo(channel){UseShellExecute=true}); }
+                catch(System.ComponentModel.Win32Exception) { MessageBox.Show(this,channel,"OPPC OS · Telegram"); }
+            };
+            grid.Controls.Add(telegram);
             choice.SelectedIndexChanged+=(o,e)=>{
                 App.Language=new string[]{"ru","en","zh"}[choice.SelectedIndex];
                 save.Text=App.T("Сохранить обновление на флешку…","Save desktop update to USB…","将更新保存至 U 盘…");

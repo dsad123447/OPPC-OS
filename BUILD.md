@@ -26,6 +26,10 @@ On Debian with tzdata and iso-codes also run python3 lab/clock.py source/desktop
 
 ## Paired release
 
+For release announcements, include the version, supported boards, a direct link to the release and the channel link below. Keep installers and checksums on GitHub.
+
+    [Новости OPPC OS · Project news · 项目动态](https://t.me/oppc_os)
+
 Build the armhf DEB using [the Rust build instructions](DEV-029.md). The Python-only build above uses the fallback and will have a different hash. Prepare a clean image of the same version with the ARM package and dependencies installed. Record the raw and gzip image hashes and sizes in Image.cs, the DEB name and hash in Update.cs, and both input hashes in Build.ps1. Check version strings in App.cs.
 
 For every preview, publish a full installer and a separate DEB together. The Windows x64 helper also exports a USB-only tool and verifies both copies of the DEB before promoting the output directory. Use PowerShell 7 and .NET Framework 4 with a new destination.

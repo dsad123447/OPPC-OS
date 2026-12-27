@@ -164,6 +164,7 @@ write_card() {
 main() {
     [[ $(uname -s) == "$platform" ]] || fail "Выберите установщик для своей ОС." "Use the installer for your OS." "请选择匹配系统的安装程序。"
     echo 'OPPC OS   ·   @VERSION@   ·   Orange Pi PC v1.3'
+    echo 'Telegram  ·   https://t.me/oppc_os'
     tr3 "1  Записать microSD (стирает карту)" "1  Flash a microSD card (erases card)" "1  写入 microSD 卡（清空存储卡）"
     tr3 "2  Показать проверенный пакет обновления" "2  Reveal the verified update package" "2  显示已校验的更新包"
     tr3 "3  Проверить файлы без записи" "3  Verify files without writing" "3  仅校验文件"

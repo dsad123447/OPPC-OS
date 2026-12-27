@@ -2,6 +2,8 @@
 
 # OPPC OS v0.3.0 Alpha 6
 
+**[Telegram · @oppc_os](https://t.me/oppc_os)** — новости, обои и эксперименты · News, wallpapers and experiments · 动态、壁纸与实验
+
 **[Обои · Wallpapers · 壁纸](wallpapers/)** · [Орби / Orbi](wallpapers/Orbi.png) · [1080p](wallpapers/live/Orbi-1080p.mp4) · [720p Lite](wallpapers/live/Orbi-720p-Lite.mp4)
 
 **[Обновление · Desktop update · 桌面更新](https://github.com/dsad123447/OPPC-OS/releases/tag/v0.3.0-alpha6)** · [Как обновиться · Update guide · 更新说明](ALPHA-030-6.md)
