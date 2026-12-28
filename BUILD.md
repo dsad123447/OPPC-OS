@@ -2,6 +2,31 @@
 
 Use the [desktop build instructions](platforms/README.md) for the armhf update and portable DEBs. The Orange Pi desktop package uses the verified 0.3.0 Alpha 6 package as a build input. The [test report](platforms/DEV032-QA.md) covers the desktop update and the separate H3 kernel experiment.
 
+## Publishing signed Orange Pi updates
+
+Every armhf desktop update, including previews, must ship the DEB and **OPPC-armhf.json** in the same GitHub release. Update Center skips releases without this signed manifest. Keep the release tag, package name and channel identical in the draft and the manifest.
+
+1. Prepare a GitHub draft for the tested commit. Update the version, DEB link and signature link in the project README. Make sure the default branch contains the release sources and current instructions. Attach the source archive and checksum list to the draft.
+2. On the signing PC use PowerShell 7.3+, Python 3.11, Git Credential Manager and the existing OPPC release key. Keep each release in a separate directory. Never commit signing keys or access tokens.
+3. Use [PublishArmhf.ps1](sd-installer/PublishArmhf.ps1) to finalize the draft. The script creates the manifest if absent, verifies the signature and package metadata locally, checks both uploaded assets, publishes the draft and checks the public feed and README. A mismatched existing file stops publication.
+
+```powershell
+# Set these values for the tested candidate and its prepared draft.
+./sd-installer/PublishArmhf.ps1 -Package $deb -Tag $tag -Channel preview -PublishDraft -ReleaseId $draftId -Notes $notes
+```
+
+For an already published release, verify anonymously without write access. For example, run the following while 0.3.2 Dev 1 is the newest signed preview. Both downloaded files must be in the same directory.
+
+```powershell
+./sd-installer/PublishArmhf.ps1 -Package ./OPPC-v0.3.2-Dev1-armhf.deb -Tag v0.3.2-dev1-orangepi -Channel preview
+```
+
+Check for `OPPC_UPDATE_OK`. If GitHub takes time to refresh the public feed, rerun the verification command without `-PublishDraft`. Test with the previous updater in a disposable Debian environment. Supply the previous package's extracted root, the downloaded DEB and manifest, and a snapshot of the public releases list from the same API as Update Center.
+
+```sh
+OPPC_TEST_FROM='2.6-6~alpha6' LANGUAGE=ru HOME=$(mktemp -d) xvfb-run -a -s '-screen 0 800x480x24' dbus-run-session -- python3 -B lab/github-test.py old-root OPPC-v0.3.2-Dev1-armhf.deb OPPC-armhf.json releases.json
+```
+
 ## Full SD installers · 0.3.0 Alpha 3
 
 
