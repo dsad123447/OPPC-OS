@@ -28,14 +28,22 @@ class ExportTest {
             }
         }
         var method=asm.GetType("LadSD.Update").GetMethod("Export");
-        var dest=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".deb");
+        var folder=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"))).FullName;
+        var dest=Path.Combine(folder,Path.GetFileName(args[1]));
+        var manifest=Path.Combine(folder,"OPPC-armhf.json");
         try {
+            File.WriteAllText(manifest,"other");
+            try {method.Invoke(null,new object[]{dest});throw new Exception("accepted another manifest");}
+            catch(TargetInvocationException ex){if(!(ex.InnerException is IOException))throw;}
+            if(File.Exists(dest) || File.ReadAllText(manifest)!="other")throw new Exception("changed existing files");
+            File.Delete(manifest);
             method.Invoke(null,new object[]{dest});
+            if(Hash(manifest)!=Hash(args[2]))throw new Exception("manifest content");
             if(Hash(dest)!=Hash(args[1]))throw new Exception("export content");
             try {method.Invoke(null,new object[]{dest});throw new Exception("overwrote existing");}
             catch(TargetInvocationException ex){if(!(ex.InnerException is IOException))throw;}
             if(Hash(dest)!=Hash(args[1]))throw new Exception("overwritten");
-        } finally {if(File.Exists(dest))File.Delete(dest);}
-        Console.WriteLine("EXE_EXPORT_OK: three languages, package match, overwrite refused");
+        } finally {File.Delete(dest);File.Delete(manifest);Directory.Delete(folder);}
+        Console.WriteLine("EXE_EXPORT_OK: three languages, package and manifest match, overwrite refused");
     }
 }

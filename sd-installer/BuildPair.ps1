@@ -18,17 +18,19 @@ $full = Join-Path $work "$prefix-OrangePi-PC.exe"
 $usb = Join-Path $work "$prefix-USB.exe"
 $copy = Join-Path $work $name
 [IO.File]::Copy($deb,$copy)
+$signed = Join-Path $work 'OPPC-armhf.json'
+[IO.File]::Copy((Join-Path (Split-Path -Parent $deb) 'OPPC-armhf.json'),$signed)
 & "$PSScriptRoot/Build.ps1" -ImagePath $image -UpdatePath $copy -OutputPath $full
 & "$PSScriptRoot/BuildUSB.ps1" -UpdatePath $copy -OutputPath $usb
 $test = Join-Path $work 'ExportTest.exe'
 & "$env:windir/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /platform:x64 /codepage:65001 "/out:$test" /reference:System.Windows.Forms.dll "$PSScriptRoot\ExportTest.cs"
 if ($LASTEXITCODE) {throw 'ExportTest compilation failed'}
 foreach ($file in @($full,$usb)) {
-    & $test $file $copy
+    & $test $file $copy $signed
     if ($LASTEXITCODE) {throw "Export mismatch in $file"}
 }
 Remove-Item -LiteralPath $test
-@($full,$usb,$copy) | ForEach-Object {
+@($full,$usb,$copy,$signed) | ForEach-Object {
     (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($_)
 } | Set-Content -Encoding ascii -LiteralPath "$work/$prefix-SHA256SUMS.txt"
 [IO.Directory]::Move($work,$dest)

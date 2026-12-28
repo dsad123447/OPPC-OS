@@ -6,6 +6,8 @@
 
 **[Скачать 0.3.2 · Download · 下载 DEB][deb]** · [Подпись · Signature · 签名][manifest] · [GitHub Release][release] · [SHA-256][sha]
 
+**[Windows x64][win] · [Linux][linux] · [macOS][mac]** · [Контрольные суммы · Checksums · 校验和][sums]
+
 ### Обновление с 0.3.0 Alpha 6 · Update from Alpha 6 · 从 Alpha 6 升级
 
 **RU** Откройте **Параметры → Обновления**. Включите **«Включать предварительные выпуски»** и нажмите **«Проверить обновления на GitHub» → «Скачать и установить»**. Перезагрузите плату. С 0.3.0 Alpha 6 можно сразу перейти на 0.3.2 Dev 1, сохранив карту и ядро.
@@ -21,7 +23,7 @@
 
 Медиана времени ЦП в Debian amd64 под QEMU. Проверка на плате ещё предстоит. · Median CPU time in QEMU, hardware tests pending. · QEMU 中的 CPU 时间中位数，实机测试尚未完成。
 
-[Отчёт · Test results · 测试报告](platforms/DEV032-QA.md) · [Исходники · Source · 源码](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-Source.zip) · [План · Roadmap · 开发计划](ROADMAP.md)
+[Отчёт · Test results · 测试报告](platforms/DEV032-QA.md) · [Исходники рабочего стола · Desktop source · 桌面源码](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-Source.zip) · [План · Roadmap · 开发计划](ROADMAP.md)
 
 [deb]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-armhf.deb
 [manifest]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-armhf.json
@@ -38,7 +40,7 @@
 
 ## Чистая установка · First install · 全新安装
 
-**0.3.0 Alpha 3** · Полные установщики для новой карты · Full SD card installers · 完整安装程序
+**0.3.2 Dev 1** · Полные установщики для новой карты · Full SD card installers · 完整安装程序
 
 Запись сотрёт выбранную карту. Сохраните резервную копию. Для обновления уже установленной Alpha 6 используйте Центр обновлений выше.
 
@@ -48,9 +50,18 @@ Writing an image erases the selected card. Back it up first. On Alpha 6, use Upd
 
 | Windows x64 | Linux | macOS 12+ · experimental |
 | --- | --- | --- |
-| [EXE](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.0-alpha3/OPPC-v0.3.0-Alpha3-OrangePi-PC.exe) | [ZIP · Install.sh](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.0-alpha3/OPPC-v0.3.0-Alpha3-Linux.zip) | [ZIP · Install.command](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.0-alpha3/OPPC-v0.3.0-Alpha3-macOS.zip) |
+| [EXE][win] | [ZIP · Install.sh][linux] | [ZIP · Install.command][mac] |
 
 Все три установщика создают карту для Orange Pi PC. Для Linux и macOS полностью распакуйте ZIP и запустите скрипт в терминале. / All three installers write an Orange Pi PC card. Extract the entire ZIP before running the script. / 三个平台的安装程序均用于制作 Orange Pi PC 启动卡，请完整解压 ZIP 后在终端中运行脚本。
+
+[win]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-OrangePi-PC.exe
+[linux]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-Linux.zip
+[mac]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-macOS.zip
+[sums]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-SHA256SUMS.txt
+
+[Windows · USB.exe](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-USB.exe) · Перенести DEB и подпись на флешку без записи образа · Export the DEB and signature to a USB drive · 将 DEB 和签名复制到 U 盘
+
+[SHA-256][sums] · [Список пакетов · Package inventory · 软件包清单](OPPC-v0.3.2-Dev1-Packages.csv)
 
 <details>
 <summary>Архив 0.3.0 · Earlier releases · 历史版本</summary>
@@ -163,7 +174,7 @@ dpkg-query -W lad-desktop
 
 [SHA256-OrangePi.txt][sha] · **lad-desktop `2.6-8~dev1`** · OPPC OS 0.3.2 Dev 1
 
-The signed manifest binds the version, release tag, architecture, package size and SHA-256. The full installers above still contain 0.3.0 Alpha 3. [Image provenance and third-party components](COMPONENTS.md).
+The signed manifest binds the version, release tag, architecture, package size and SHA-256. All three full installers include OPPC OS 0.3.2 Dev 1. Compare your installer with the [SHA-256 list][sums] using `Get-FileHash` on Windows, `sha256sum` on Linux or `shasum -a 256` on macOS. The manifest authenticates the DEB only. [Image provenance and third-party components](COMPONENTS.md).
 
 ## Благодарности · Acknowledgements · 致谢
 

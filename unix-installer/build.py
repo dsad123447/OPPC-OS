@@ -14,9 +14,9 @@ def digest(path):
     with path.open("rb") as f:
         return hashlib.file_digest(f,"sha256").hexdigest()
 
-def render(os_name, image, package, packed, raw, debhash, size, version):
+def render(os_name, image, package, packed, raw, debhash, size, version, manifest_hash):
     values = dict(OS=os_name, IMAGE=image, DEB=package, PACKED=packed, RAW=raw,
-                  DEBHASH=debhash, SIZE=size, VERSION=version)
+                  DEBHASH=debhash, SIZE=size, VERSION=version, MANIFESTHASH=manifest_hash)
     return re.sub(r'@([A-Z]+)@', lambda m:str(values[m[1]]),template).encode("utf8")
 
 def put(archive, name, data, executable=False):
@@ -35,6 +35,10 @@ def build(image, package, out):
     filename = re.search(r'FileName="(OPPC-[A-Za-z0-9.+~-]+-armhf\.deb)"',update_cs)[1]
     prefix = filename.removesuffix("-armhf.deb")
     version = prefix.removeprefix("OPPC-")
+    manifest = package.with_name("OPPC-armhf.json")
+    manifest_hash = re.search(r'ManifestHash="([a-f0-9]{64})"',update_cs)[1]
+    if digest(manifest)!=manifest_hash or package.name!=filename:
+        raise ValueError("Missing or stale signed manifest or incorrect package name")
     if size != 5*2**30 or digest(image)!=packed or digest(package)!=debhash:
         raise ValueError("Update or image does not match Windows release")
     out.mkdir(parents=True,exist_ok=True)
@@ -42,16 +46,18 @@ def build(image, package, out):
     for system,label,script in [("Linux","Linux","Install.sh"),("Darwin","macOS","Install.command")]:
         folder = prefix+"-"+label
         path = out/(folder+".zip")
-        data = render(system,img,filename,packed,raw,debhash,size,version)
+        data = render(system,img,filename,packed,raw,debhash,size,version,manifest_hash)
         with zipfile.ZipFile(path,"x",allowZip64=True) as z:
             put(z,folder+"/"+script,data,True)
             put(z,folder+"/README.txt",(root/"README.txt").read_bytes())
             put(z,folder+"/"+filename,package.read_bytes())
-            put(z,folder+"/SHA256SUMS.txt",f"{debhash}  {filename}\n{packed}  {img}\n".encode("ascii"))
+            put(z,folder+"/"+manifest.name,manifest.read_bytes())
+            put(z,folder+"/SHA256SUMS.txt",f"{debhash}  {filename}\n{manifest_hash}  {manifest.name}\n{packed}  {img}\n".encode("ascii"))
             z.write(image,folder+"/"+img)
         with zipfile.ZipFile(path) as z:
             assert z.getinfo(folder+"/"+script).external_attr>>16 & 0o111
             assert z.read(folder+"/"+script)==data and z.read(folder+"/"+filename)==package.read_bytes()
+            assert z.read(folder+"/"+manifest.name)==manifest.read_bytes()
             with z.open(folder+"/"+img) as f:
                 assert hashlib.file_digest(f,"sha256").hexdigest()==packed
         print("ARCHIVE_OK",path,flush=True)

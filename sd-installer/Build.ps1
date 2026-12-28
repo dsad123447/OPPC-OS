@@ -2,14 +2,15 @@ param([Parameter(Mandatory=$true)][string]$UpdatePath, [Parameter(Mandatory=$tru
 $ErrorActionPreference = 'Stop'
 $firmware = (Resolve-Path -LiteralPath $ImagePath).Path
 $dest = [IO.Path]::GetFullPath($OutputPath)
-if ((Get-FileHash -LiteralPath $firmware -Algorithm SHA256).Hash -ne '6f174b38691edd1787f017cf4a47317e7f68c31c5a05e72a658bfc12863cee05') { throw 'Unexpected firmware.' }
+$pin = [regex]::Match((Get-Content -Raw -LiteralPath "$PSScriptRoot/Image.cs"),'PackedHash = "([a-f0-9]{64})"').Groups[1].Value
+if ((Get-FileHash -LiteralPath $firmware -Algorithm SHA256).Hash -ne $pin) { throw 'Unexpected firmware.' }
 $update = (Resolve-Path -LiteralPath $UpdatePath).Path
-if ((Get-FileHash -LiteralPath $update).Hash -ne 'b37025330bdb6c777eb9dc662a21c727ce2487d2a49b95e6ceeb5f38633f9843') { throw 'Unexpected desktop package.' }
+$signed = & "$PSScriptRoot/CheckUpdate.ps1" -UpdatePath $update
 $cc = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $stub = Join-Path ([IO.Path]::GetDirectoryName($dest)) ('OPPC-' + [guid]::NewGuid().ToString('N') + '.exe')
 Push-Location $PSScriptRoot
 try {
-    & $cc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$stub" "/resource:$update,oppc.deb" /reference:System.Management.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll Image.cs Media.cs RawStream.cs Update.cs App.cs
+    & $cc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$stub" "/resource:$update,oppc.deb" "/resource:$signed,OPPC-armhf.json" /reference:System.Management.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll Image.cs Media.cs RawStream.cs Update.cs App.cs
     if ($LASTEXITCODE) { throw 'Compiler failed.' }
     $out = [IO.File]::Open($dest, 'CreateNew', 'Write', 'None')
     try {

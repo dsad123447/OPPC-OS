@@ -7,11 +7,11 @@ using System.Security.Principal;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("OPPC OS v0.3.0 Alpha 3")]
+[assembly: AssemblyTitle("OPPC OS v0.3.2 Dev 1")]
 [assembly: AssemblyProduct("OPPC OS")]
-[assembly: AssemblyVersion("0.3.0.3")]
-[assembly: AssemblyFileVersion("0.3.0.3")]
-[assembly: AssemblyInformationalVersion("0.3.0-alpha3")]
+[assembly: AssemblyVersion("0.3.2.1")]
+[assembly: AssemblyFileVersion("0.3.2.1")]
+[assembly: AssemblyInformationalVersion("0.3.2-dev1")]
 namespace LadSD {
     internal static class App {
         internal static string Exe { get { return Assembly.GetExecutingAssembly().Location; } }
@@ -38,7 +38,7 @@ namespace LadSD {
     }
     internal sealed class Welcome : Form {
         public Welcome(){
-            Text="OPPC OS v0.3.0 Alpha 3   /   Orange Pi PC";
+            Text="OPPC OS v0.3.2 Dev 1   /   Orange Pi PC";
             Font=new Font("Segoe UI",10);
             BackColor=Color.FromArgb(17,29,48);
             ForeColor=Color.White;
@@ -52,7 +52,7 @@ namespace LadSD {
             var choice=new ComboBox{Width=154,DropDownStyle=ComboBoxStyle.DropDownList};
             choice.Items.AddRange(new object[]{"Русский","English","简体中文"});
             grid.Controls.Add(choice);
-            grid.Controls.Add(new Label{Text="OPPC OS   v0.3.0 Alpha 3",Font=new Font("Segoe UI",22,FontStyle.Bold),Margin=new Padding(0,14,0,2),AutoSize=true});
+            grid.Controls.Add(new Label{Text="OPPC OS   v0.3.2 Dev 1",Font=new Font("Segoe UI",22,FontStyle.Bold),Margin=new Padding(0,14,0,2),AutoSize=true});
             grid.Controls.Add(new Label{Text="Orange Pi PC v1.3    /    Allwinner H3",AutoSize=true,ForeColor=Color.LightSteelBlue});
             var save=new Button{Width=480,Height=46,BackColor=Color.FromArgb(115,223,209),ForeColor=BackColor,FlatStyle=FlatStyle.Flat,Margin=new Padding(3,22,3,7)};
             var note=new Label{AutoSize=true,MaximumSize=new Size(480,0)};
@@ -69,7 +69,7 @@ namespace LadSD {
             choice.SelectedIndexChanged+=(o,e)=>{
                 App.Language=new string[]{"ru","en","zh"}[choice.SelectedIndex];
                 save.Text=App.T("Сохранить обновление на флешку…","Save desktop update to USB…","将更新保存至 U 盘…");
-                note.Text=App.T("Для OPPC 0.2.9 Dev 3 / 0.3.0 Alpha 1–2 (armhf). Сохраните .deb на флешку и откройте его на плате в Центре обновлений. Заранее сделайте резервную копию. Для зависимостей нужен интернет.","For OPPC 0.2.9 Dev 3 / 0.3.0 Alpha 1–2 (armhf). Save the .deb to a USB drive, then select it in Update Center on the board. Back up your files first. Dependencies require internet.","适用于 OPPC 0.2.9 Dev 3 / 0.3.0 Alpha 1–2 (armhf)。将 .deb 保存到 U 盘，然后在开发板的更新中心选择该文件。请先备份文件。安装依赖需要网络。");
+                note.Text=App.T("Для установленной OPPC. Сохраните DEB и подпись в пустую папку. На плате выберите DEB в Центре обновлений. Для загрузки обновления напрямую включите предварительные выпуски на GitHub.","For existing OPPC systems. Save the DEB and signature to an empty folder. Select the DEB in Update Center on the board, or enable GitHub prereleases to update directly.","适用于已安装的 OPPC。请将 DEB 和签名保存至空目录，在开发板的更新中心选择 DEB。也可以启用 GitHub 预发布版本直接更新。");
                 flash.Text=App.T("Чистая установка на microSD…","Clean installation on microSD…","全新安装到 microSD…");
                 warning.Text=App.T("Запись образа удалит все данные с выбранной карты. Потребуются права администратора Windows.","Flashing erases the selected card. Windows administrator approval is required.","写入镜像将清除所选卡上的全部数据。需要 Windows 管理员权限。");
             };
@@ -85,7 +85,7 @@ namespace LadSD {
                     try{
                         if(File.Exists(dialog.FileName))throw new IOException(App.T("Файл уже есть. Укажите другое имя.","File exists. Choose a new name.","文件已存在，请另选文件名。"));
                         LadSD.Update.Export(dialog.FileName);
-                        MessageBox.Show(this,App.T("Проверено. На плате откройте Win+I → Обновления → Центр обновлений и выберите этот файл.","Verified. On the board open Win+I → Updates → Update Center and select this file.","已验证。请在开发板上打开 Win+I → 更新 → 更新中心，选择此文件。")+"\n\n"+dialog.FileName+"\nSHA-256\n"+LadSD.Update.Hash,"OPPC");
+                        MessageBox.Show(this,App.T("DEB и OPPC-armhf.json проверены. Перенесите оба файла вместе. На плате выберите DEB в Центре обновлений.","Verified. Keep OPPC-armhf.json beside the DEB and choose the DEB in Update Center.","已校验。将 OPPC-armhf.json 与 DEB 一同复制，在更新中心选择 DEB。")+"\n\n"+dialog.FileName+"\nSHA-256\n"+LadSD.Update.Hash,"OPPC");
                     }catch(Exception ex){MessageBox.Show(this,ex.Message,"OPPC");}
                 }
             };
@@ -104,14 +104,14 @@ namespace LadSD {
         readonly ProgressBar progress = new ProgressBar {Dock=DockStyle.Fill,Height=12};
         bool busy,writing;
         public Installer() {
-            Text=App.T("OPPC OS v0.3.0 Alpha 3 · Запись microSD","OPPC OS v0.3.0 Alpha 3 · Flash microSD","OPPC OS v0.3.0 Alpha 3 · 写入 microSD"); Font=new Font("Segoe UI",10);
+            Text=App.T("OPPC OS v0.3.2 Dev 1 · Запись microSD","OPPC OS v0.3.2 Dev 1 · Flash microSD","OPPC OS v0.3.2 Dev 1 · 写入 microSD"); Font=new Font("Segoe UI",10);
             StartPosition=FormStartPosition.CenterScreen; FormBorderStyle=FormBorderStyle.FixedDialog; MaximizeBox=false;
             AutoScaleMode=AutoScaleMode.Dpi; AutoSize=true; AutoSizeMode=AutoSizeMode.GrowAndShrink;
             var grid=new TableLayoutPanel {AutoSize=true,ColumnCount=1,Padding=new Padding(24),BackColor=Color.White};
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,550));
             Controls.Add(grid);
             grid.Controls.Add(new Label {Text="Orange Pi PC v1.3",Font=new Font(Font.FontFamily,20,FontStyle.Bold),AutoSize=true});
-            grid.Controls.Add(new Label {Text=App.T("OPPC OS v0.3.0 Alpha 3  ·  Allwinner H3  ·  образ встроен","OPPC OS v0.3.0 Alpha 3  ·  Allwinner H3  ·  image included","OPPC OS v0.3.0 Alpha 3  ·  Allwinner H3  ·  内含镜像"),AutoSize=true,Margin=new Padding(3,0,3,18)});
+            grid.Controls.Add(new Label {Text=App.T("OPPC OS v0.3.2 Dev 1  ·  Allwinner H3  ·  образ встроен","OPPC OS v0.3.2 Dev 1  ·  Allwinner H3  ·  image included","OPPC OS v0.3.2 Dev 1  ·  Allwinner H3  ·  内含镜像"),AutoSize=true,Margin=new Padding(3,0,3,18)});
             grid.Controls.Add(new Label {Text=App.T("Первая установка с созданием профиля   •   Карта памяти в кардридере","Clean install with profile setup  •  Insert a card into your reader","全新安装并设置用户  •  请将存储卡插入读卡器"),AutoSize=true});
             var line=new TableLayoutPanel {ColumnCount=2,Dock=DockStyle.Fill,AutoSize=true};
             line.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); line.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));

@@ -8,7 +8,7 @@ namespace LadSD {
                 Media.Backup(sample,backup,n=>{});
                 if(new FileInfo(backup).Length!=sample.Length) throw new Exception("backup length");
             }
-            foreach(var card in Media.List()) Console.WriteLine("Candidate: {0}; volumes={1}",card,card.Volumes.Length);
+            // Only exercise the newly created test file. No removable media needed.
             using(var temp=new FileStream(args[1],FileMode.CreateNew,FileAccess.Write,FileShare.None)) temp.SetLength(Image.Size);
             using(var exe=File.OpenRead(args[0]))
             using(var handle=Media.Open(args[1],true))

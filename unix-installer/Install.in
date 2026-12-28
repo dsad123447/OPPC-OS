@@ -17,6 +17,7 @@ package='@DEB@'
 packed='@PACKED@'
 raw='@RAW@'
 debhash='@DEBHASH@'
+manifesthash='@MANIFESTHASH@'
 bytes=@SIZE@
 base=$(cd -P -- "$(dirname -- "$0")" && pwd)
 cd "$base"
@@ -173,11 +174,12 @@ main() {
     case "$answer" in
         1) write_card ;;
         2) verify "$package" "$debhash"
-           tr3 "Скопируйте этот DEB на плату и выберите в Центре обновлений." "Copy this DEB to your board and select it in Update Center." "请将此 DEB 复制到开发板，并在更新中心选择它。"
+           verify OPPC-armhf.json "$manifesthash"
+           tr3 "Скопируйте DEB и OPPC-armhf.json в одну папку на плате и выберите DEB в Центре обновлений." "Copy the DEB and OPPC-armhf.json together and select the DEB in Update Center." "将 DEB 和 OPPC-armhf.json 复制到同一目录，在更新中心选择 DEB。"
            printf '%s/%s\n' "$base" "$package"
            if [[ $platform == Darwin ]]; then open -R "$base/$package" || :
            elif [[ -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ]]; then xdg-open "$base" >/dev/null 2>&1 || :; fi ;;
-        3) verify "$package" "$debhash"; verify "$image" "$packed"
+        3) verify "$package" "$debhash"; verify OPPC-armhf.json "$manifesthash"; verify "$image" "$packed"
            tr3 "Файлы проверены." "Files verified." "文件校验通过。" ;;
         0|'') exit 0 ;;
         *) exit 1 ;;
