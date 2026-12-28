@@ -145,8 +145,10 @@ class Panel(Gtk.Window):
         else:self.load()
 
     def stop(self,*_):
-        self.close_request()
-        if Gtk.main_level():Gtk.main_quit()
+        try:self.close_request()
+        except OSError as e:print(e,file=sys.stderr)
+        finally:
+            if Gtk.main_level():Gtk.main_quit()
 
 if __name__=="__main__":
     panel=Panel()

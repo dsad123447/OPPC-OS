@@ -9,7 +9,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 sys.path.insert(0, "/usr/lib/lad")
-from desktop_tools import desktop_shortcut, modify_panel, panel_pins
+from desktop_tools import desktop_shortcut, modify_panel, panel_pins, save
 
 PINS = Path(os.environ.get("XDG_CONFIG_HOME", Path.home()/".config"))/"lad"/"pins.json"
 DEFAULTS = ["oppc-home.desktop","firefox-esr.desktop","oppc-store.desktop","org.xfce.mousepad.desktop","oppc-terminal.desktop","lad-settings.desktop"]
@@ -81,6 +81,12 @@ class Start(Gtk.Application):
             self.pins = DEFAULTS.copy()
         self.apps = None
         self.search_index = []
+        self.list_state = None
+        self.list_rows = {}
+        self.saved_rows = {}
+        self.tile_state = None
+        self.tile_apps = []
+        self.empty_row = None
         self.rendered = None
         self.monitor=Gio.AppInfoMonitor.get()
         self.monitor_id=self.monitor.connect("changed",self.apps_changed)
@@ -130,12 +136,22 @@ class Start(Gtk.Application):
 
     def closed(self,*_):
         self.monitor.disconnect(self.monitor_id)
+        self.list_rows.clear()
+        self.saved_rows.clear()
+        self.tile_apps=[]
+        self.empty_row=None
         self.window=None
 
     def apps_changed(self,*_):
         self.apps=None
         self.search_index=[]
         self.rendered=None
+        self.list_state=None
+        self.list_rows.clear()
+        self.saved_rows.clear()
+        self.tile_state=None
+        self.tile_apps=[]
+        self.empty_row=None
         for row in self.list.get_children():self.list.remove(row)
         self.refresh()
 
@@ -162,11 +178,19 @@ class Start(Gtk.Application):
             if self.apps is None:
                 self.apps=sorted((a for a in Gio.AppInfo.get_all() if a.get_id() and a.should_show()),
                                  key=lambda a:a.get_display_name().casefold())
-                self.search_index=[(a," ".join((a.get_display_name(),a.get_id(),
-                                                a.get_description() or "")).casefold())
-                                   for a in self.apps]
-            self.rows=[a for a,text in self.search_index if term in text]
+                self.search_index=[]
+                for a in self.apps:
+                    ident=a.get_id()
+                    terms=" ".join((a.get_display_name(),ident,a.get_description() or ""))
+                    self.search_index.append((a,ident,terms.casefold()))
+            ids=[i for i,(_,_,text) in enumerate(self.search_index) if term in text]
+            self.rows=[self.search_index[i][0] for i in ids]
         else:
+            ids=[]
+            if self.tile_state==tuple(self.pins) and self.tile_apps:
+                self.rows=self.tile_apps
+                self.deck.set_visible_child_name("pins")
+                return
             self.rows=[]
             for ident in dict.fromkeys(self.pins):
                 try:app=Gio.DesktopAppInfo.new(ident)
@@ -174,6 +198,8 @@ class Start(Gtk.Application):
                 if app and app.should_show():self.rows.append(app)
 
         if not (term or self.mode) and self.rows:
+            self.tile_apps=self.rows
+            self.tile_state=tuple(self.pins)
             for tile in self.tiles.get_children():tile.destroy()
             for app in self.rows:
                 b=Gtk.Button()
@@ -195,24 +221,31 @@ class Start(Gtk.Application):
             self.deck.set_visible_child_name("pins")
             return
         self.deck.set_visible_child_name("list")
-        # Reuse surviving widgets and their menus. Never keep hidden rows alive.
+        # Index order is fixed until AppInfoMonitor invalidates the snapshot.
+        # A longer query often returns exactly the same apps. Skip all GTK work.
+        signature=(ids,tuple(self.pins),bool(term) if not ids else False)
+        if self.list_state==signature:return
+        self.list_state=signature
+        if self.empty_row is not None:
+            self.list.remove(self.empty_row)
+            self.empty_row=None
         pins=set(self.pins)
-        wanted={app.get_id() for app in self.rows}
-        existing={}
-        for child in self.list.get_children():
-            if not hasattr(child,"app") or child.app.get_id() not in wanted:
+        wanted=set(ids)
+        for i in tuple(self.list_rows):
+            if i not in wanted or self.list_rows[i].pinned!=(self.search_index[i][1] in pins):
+                child=self.list_rows.pop(i)
                 self.list.remove(child)
-            else:
-                existing[child.app.get_id()]=child
-        for index,app in enumerate(self.rows):
-            pinned=app.get_id() in pins
-            current=self.list.get_row_at_index(index)
-            if current and current.app.get_id()==app.get_id() and current.pinned==pinned:
+                # Backspace commonly restores the preceding matches. Bound the cache.
+                if i not in wanted and len(self.saved_rows)<40:self.saved_rows[i]=child
+        for index,i in enumerate(ids):
+            if i in self.list_rows:continue
+            app,ident,_=self.search_index[i]
+            pinned=ident in pins
+            cached=self.saved_rows.pop(i,None)
+            if cached is not None and cached.pinned==pinned:
+                self.list_rows[i]=cached
+                self.list.insert(cached,index)
                 continue
-            # Pinned and alphabetical views may have different orders.
-            old=existing.get(app.get_id())
-            if old:
-                self.list.remove(old)
             row=Gtk.ListBoxRow()
             row.app=app
             box=Gtk.Box(spacing=12)
@@ -224,7 +257,7 @@ class Start(Gtk.Application):
             row.pinned=pinned
             pin=Gtk.Button.new_with_label("★" if pinned else "☆")
             pin.set_tooltip_text(t("Открепить","Unpin","取消固定") if pinned else t("Закрепить","Pin","固定"))
-            pin.connect("clicked",self.toggle_pin,app.get_id())
+            pin.connect("clicked",self.toggle_pin,ident)
             box.pack_end(pin,False,False,0)
             if isinstance(app, Gio.DesktopAppInfo) and app.get_filename():
                 more=Gtk.Button()
@@ -235,12 +268,15 @@ class Start(Gtk.Application):
                 row.connect("button-press-event",self.context,app.get_filename())
                 box.pack_end(more,False,False,0)
             row.add(box)
+            self.list_rows[i]=row
             self.list.insert(row,index)
+            row.show_all()
         if not self.rows:
             msg=Gtk.Label(label=t("Ничего не найдено","No results","没有搜索结果") if term else t("Выберите приложения во вкладке «Все приложения»","Browse apps under All apps","请在“所有应用”中选择要固定的应用"))
             self.list.add(msg)
-            msg.get_parent().set_activatable(False)
-        self.list.show_all()
+            self.empty_row=msg.get_parent()
+            self.empty_row.set_activatable(False)
+            self.empty_row.show_all()
 
     def context_at_pointer(self,widget,event):
         if event.button!=3:return False
@@ -299,12 +335,14 @@ class Start(Gtk.Application):
             self.refresh()
 
     def toggle_pin(self,_button,ident):
-        if ident in self.pins:self.pins.remove(ident)
-        else:self.pins.append(ident)
-        PINS.parent.mkdir(parents=True,exist_ok=True)
-        temp=PINS.with_suffix(".tmp")
-        temp.write_text(json.dumps(self.pins),encoding="utf8")
-        temp.replace(PINS)
+        pins=[item for item in self.pins if item!=ident]
+        if ident not in self.pins:pins.append(ident)
+        try:
+            save(PINS,json.dumps(pins))
+        except OSError as error:
+            self.error(error_text(error))
+            return
+        self.pins=pins
         self.refresh()
 
     def launch(self,app):

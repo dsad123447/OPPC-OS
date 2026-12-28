@@ -1,0 +1,85 @@
+--- a/kernel/sched/fair.c
++++ b/kernel/sched/fair.c
+@@ -45,6 +45,8 @@
+ #include <linux/mempolicy.h>
+ #include <linux/mutex_api.h>
+ #include <linux/profile.h>
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
+ #include <linux/psi.h>
+ #include <linux/ratelimit.h>
+ #include <linux/task_work.h>
+@@ -79,7 +81,21 @@
+ unsigned int sysctl_sched_base_slice			= 700000ULL;
+ static unsigned int normalized_sysctl_sched_base_slice	= 700000ULL;
+ 
+-/* OPPC H3 lab. Only change the tuning path, never the wakeup fast path. */
++/* OPPC H3 lab: all wakeup policy changes require explicit boot opt-in. */
++static bool oppc_responsive __ro_after_init;
++static DEFINE_PER_CPU(unsigned int, oppc_short_wakes);
++
++static int oppc_wakes_show(struct seq_file *m, void *v)
++{
++	unsigned int cpu;
++	u64 wakes = 0;
++
++	for_each_possible_cpu(cpu)
++		wakes += READ_ONCE(per_cpu(oppc_short_wakes, cpu));
++	seq_printf(m, "%llu\n", wakes);
++	return 0;
++}
++
+ static bool oppc_cap_log __ro_after_init;
+ static const char *oppc_profile __initdata = "stock";
+ 
+@@ -89,12 +105,14 @@
+ 
+ 	if (!strcmp(mode, "desktop"))
+ 		base = 500000;
+-	else if (strcmp(mode, "stock") && strcmp(mode, "balanced")) {
++	else if (strcmp(mode, "stock") && strcmp(mode, "balanced") &&
++		 strcmp(mode, "responsive")) {
+ 		pr_warn("OPPC: ignoring unknown scheduler profile\n");
+ 		return 1;
+ 	}
+ 
+ 	oppc_cap_log = !strcmp(mode, "balanced");
++	oppc_responsive = !strcmp(mode, "responsive");
+ 	oppc_profile = mode;
+ 	normalized_sysctl_sched_base_slice = base;
+ 	sysctl_sched_base_slice = base;
+@@ -104,6 +122,9 @@
+ 
+ static int __init oppc_sched_info(void)
+ {
++	if (oppc_responsive &&
++	    !proc_create_single("oppc_short_wakes", 0444, NULL, oppc_wakes_show))
++		pr_warn("OPPC: wakeup counter unavailable\n");
+ 	pr_info("OPPC_SCHED profile=%s online=%u base_ns=%u slice_ns=%u\n",
+ 		oppc_profile, num_online_cpus(), normalized_sysctl_sched_base_slice,
+ 		sysctl_sched_base_slice);
+@@ -5352,8 +5373,23 @@
+ 	u64 vslice, vruntime = avg_vruntime(cfs_rq);
+ 	s64 lag = 0;
+ 
+-	if (!se->custom_slice)
++	if (!se->custom_slice) {
+ 		se->slice = sysctl_sched_base_slice;
++		/*
++		 * Reduce only the first request after a light task wakes into
++		 * competition. Keep weight, lag, carried deadlines and explicit
++		 * slice requests intact. update_deadline() restores the base.
++		 */
++		if (unlikely(oppc_responsive) && (flags & ENQUEUE_WAKEUP) &&
++		    !(flags & ENQUEUE_INITIAL) && !se->rel_deadline &&
++		    cfs_rq->h_nr_runnable && entity_is_task(se) &&
++		    task_of(se)->policy == SCHED_NORMAL &&
++		    !(task_of(se)->flags & PF_KTHREAD) &&
++		    se->avg.util_avg <= SCHED_CAPACITY_SCALE / 4) {
++			se->slice -= se->slice >> 2;
++			__this_cpu_inc(oppc_short_wakes);
++		}
++	}
+ 	vslice = calc_delta_fair(se->slice, se);
+ 
+ 	/*

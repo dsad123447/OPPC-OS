@@ -96,10 +96,11 @@ def interactive(path):
                 print(value,file=bar.stdin,flush=True)
                 last=value
         try:
-            result=check(path,report)
-            print(100,file=bar.stdin,flush=True)
-        finally:
-            bar.stdin.close()
+            with bar.stdin:
+                result=check(path,report)
+                print(100,file=bar.stdin,flush=True)
+        except BrokenPipeError:
+            raise SystemExit(1) from None
         if bar.wait():raise SystemExit(1)
     return result
 

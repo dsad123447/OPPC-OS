@@ -49,6 +49,7 @@ class Window(Gtk.Window):
         box.pack_start(scroll,True,True,0)
         self.list=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8)
         scroll.add(self.list)
+        self.draw_list()
         self.load()
     def button(self,row,label,cb):
         b=Gtk.Button(label=label)
@@ -74,13 +75,22 @@ class Window(Gtk.Window):
             else:GLib.idle_add(finish,v,None)
         threading.Thread(target=run,daemon=True).start()
     def load(self,expect=None):
+        def fetch():
+            arch=store.query("dpkg","--print-architecture").strip()
+            installed=store.installed()
+            try:available=store.candidates()
+            except (OSError,sp.SubprocessError):available=None
+            return arch,installed,available
         def loaded(result):
-            self.arch,self.current,self.available=result
+            self.arch,self.current,available=result
+            self.available=available or {}
             self.draw_list()
+            if available is None:
+                self.message.set_text(t("APT недоступен. Локальные игры можно открыть.","APT unavailable. Local games still work.","APT 不可用，仍可打开本地游戏。"))
             if expect:
                 name,want=expect
                 if self.current.get(name)!=want:self.message.set_text(t("Изменения не применены. Проверьте вывод APT.","No change. Check APT output.","未更改，请查看 APT 输出。"))
-        self.work(lambda:(store.query("dpkg","--print-architecture").strip(),store.installed(),store.candidates()),loaded)
+        self.work(fetch,loaded)
     def admin(self,*args):
         if self.busy:return
         expect=None
@@ -102,22 +112,38 @@ class Window(Gtk.Window):
         if rc:self.message.set_text(t("Операция не выполнена","Operation failed","操作失败"))
         else:self.load(expect)
     def draw_list(self,*_):
-        if self.busy:return
+        query=self.search.get_text().strip().casefold()
+        category=self.category.get_active_text() if self.category.get_active() else None
         for row in self.list.get_children():row.destroy()
         count=0
+        if category in (None,store.GAMES):
+            for game,(name,aliases,caption) in store.LOCAL_GAMES.items():
+                if not store.local_matches(game,query):continue
+                count+=1
+                if game=="mindustry":caption+="\n"+store.mindustry_status(self.arch)
+                row=Gtk.Box(spacing=6,border_width=4)
+                row.pack_start(Gtk.Label(label=name+"  ·  "+caption,xalign=0,wrap=True,max_width_chars=38),True,True,0)
+                self.button(row,t("Проверить и открыть","Check and open","检查并打开"),lambda g=game:sp.Popen(["oppc-game",g]))
+                if game=="half-life":
+                    self.button(row,"Xash3D ↗",lambda:sp.Popen(["xdg-open","https://github.com/FWGS/xash3d-fwgs"]))
+                if game=="mindustry":
+                    self.button(row,"GitHub ↗",lambda:sp.Popen(["xdg-open","https://github.com/Anuken/Mindustry/releases/tag/v160.9"]))
+                self.list.pack_start(row,False,False,0)
+                self.list.pack_start(Gtk.Separator(),False,False,0)
         for pkg,(name,group,desc) in store.CATALOG.items():
             version=self.available.get(pkg)
             old=self.current.get(pkg)
             ok=store.checked(pkg,version,self.arch,self.model)
             if not (old or ok or self.preview.get_active() or group==store.GAMES):continue
-            if self.category.get_active() and self.category.get_active_text()!=group:continue
-            if self.search.get_text().casefold() not in (name+" "+desc+" "+pkg).casefold():continue
+            if category and category!=group:continue
+            if query not in (name+" "+desc+" "+pkg).casefold():continue
             count+=1
             row=Gtk.Box(spacing=5,border_width=4)
             self.list.pack_start(row,False,False,0)
             shown=old or version or "—"
             if old and version and old!=version:shown=old+" → "+version
-            text=name+"   ·   "+desc+"\n"+shown+"   ·   "+(TESTED if ok else PENDING)
+            note=store.performance(pkg,self.arch,self.model)
+            text=name+"   ·   "+desc+"\n"+shown+"   ·   "+(note or (TESTED if ok else PENDING))
             label=Gtk.Label(label=text,xalign=0,wrap=True,max_width_chars=32)
             row.pack_start(label,True,True,0)
             if old:
@@ -130,20 +156,11 @@ class Window(Gtk.Window):
                 self.button(row,caption if ok else caption+"…",lambda p=pkg,v=version,k=ok:self.review(p,v,k))
             elif not old:row.add(Gtk.Label(label=t("Нет в APT","Unavailable","不可用")))
             self.list.pack_start(Gtk.Separator(),False,False,0)
-        if self.category.get_active_text()==store.GAMES:
-            for game,caption in (("steam",t("Нужен совместимый клиент. На H3 пока не поддерживается.","Requires a compatible client. Unsupported on H3.","需要兼容客户端，H3 暂不支持。")),
-                                 ("half-life",t("Нужны Xash3D, модули ARM и ваша копия игры.","Requires Xash3D, ARM modules and your copy.","需要 Xash3D、ARM 模块和正版游戏。"))):
-                name="Steam" if game=="steam" else "Half-Life"
-                if self.search.get_text().casefold() not in name.casefold():continue
-                count+=1
-                row=Gtk.Box(spacing=8,border_width=6)
-                row.pack_start(Gtk.Label(label=name+"  ·  "+caption,xalign=0,wrap=True),True,True,0)
-                self.button(row,t("Проверить и открыть","Check and open","检查并打开"),lambda g=game:sp.Popen(["oppc-game",g]))
-                self.list.add(row)
+        self.list.show_all()
+        if self.busy:return
         if count:self.message.set_text(self.arch+("   ·   "+self.model if self.model!="?" else ""))
         elif self.preview.get_active():self.message.set_text(t("Совпадений нет. Попробуйте другой запрос.","No matches. Try another search.","未找到匹配项。"))
         else:self.message.set_text(t("Нет проверенных сборок по запросу. Включите «На испытании», чтобы увидеть кандидатов.","No verified matches. Enable Testing to see candidates.","暂无已验证的版本。启用测试中以查看候选应用。"))
-        self.list.show_all()
     def confirm(self,text):
         d=Gtk.MessageDialog(transient_for=self,modal=True,message_type=Gtk.MessageType.QUESTION,buttons=Gtk.ButtonsType.OK_CANCEL,text=text)
         d.set_default_response(Gtk.ResponseType.CANCEL)

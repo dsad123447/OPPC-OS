@@ -1,10 +1,11 @@
 #!/bin/sh
+lad_config="${XDG_CONFIG_HOME:-$HOME/.config}/lad"
 export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}" XCURSOR_SIZE="${XCURSOR_SIZE:-28}"
-if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/lad/cyberdeck" ]; then
+if [ -f "$lad_config/cyberdeck" ]; then
     export XCURSOR_SIZE=36 OPPC_REDUCE_MOTION=1
 fi
-xsetroot -cursor_name left_ptr >/dev/null 2>&1 || :
 if [ "$(id -un)" = oppc-init ]; then
+    xsetroot -cursor_name left_ptr >/dev/null 2>&1 || :
     export GTK_THEME=Adwaita:dark
     ulimit -c 0
     setxkbmap -layout us,ru -option grp:alt_shift_toggle
@@ -14,11 +15,11 @@ fi
 unset LC_ALL LC_TIME LC_NUMERIC LC_MONETARY LC_CTYPE LC_COLLATE LC_PAPER LC_NAME LC_ADDRESS LC_TELEPHONE LC_MEASUREMENT LC_IDENTIFICATION
 export XDG_CURRENT_DESKTOP=LAD
 export XDG_SESSION_DESKTOP=lad
-case "$(cat "$HOME/.config/lad/theme" 2>/dev/null)" in
+case "$(cat "$lad_config/theme" 2>/dev/null)" in
     light) export GTK_THEME=Adwaita ;;
     *) export GTK_THEME=Adwaita:dark ;;
 esac
-case "$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/lad/language" 2>/dev/null)" in
+case "$(cat "$lad_config/language" 2>/dev/null)" in
     zh) export LANG=zh_CN.UTF-8 LANGUAGE=zh_CN:zh LC_MESSAGES=zh_CN.UTF-8 ;;
     en) export LANG=en_US.UTF-8 LANGUAGE=en_US:en LC_MESSAGES=en_US.UTF-8 ;;
     ru) export LANG=ru_RU.UTF-8 LANGUAGE=ru_RU:ru LC_MESSAGES=ru_RU.UTF-8 ;;
@@ -31,6 +32,7 @@ fi
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     exec dbus-run-session -- "$0"
 fi
+xsetroot -cursor_name left_ptr >/dev/null 2>&1 || :
 # D-Bus-activated Thunar and gvfs helpers inherit the session language too.
 if command -v dbus-update-activation-environment >/dev/null; then
     dbus-update-activation-environment --systemd LANG LANGUAGE LC_MESSAGES XDG_CURRENT_DESKTOP GTK_THEME 2>/dev/null ||
@@ -47,7 +49,7 @@ if command -v xcape >/dev/null; then
 xcape -d -t 450 -e 'Super_L=Control_L|Escape;Super_R=Control_L|Escape' >/dev/null 2>&1 &
 keys=$!
 fi
-desktop_config="${XDG_CONFIG_HOME:-$HOME/.config}/lad/panel.conf"
+desktop_config="$lad_config/panel.conf"
 /usr/lib/lad/session-desktop
 pcmanfm --desktop --profile=lad &
 if [ ! -r "$desktop_config" ]; then desktop_config=/usr/share/lad/tint2rc; fi
@@ -63,7 +65,7 @@ if [ -d "$downloads" ] && [ "$downloads" != "$HOME" ] && [ -x /usr/lib/lad/downl
     queue=$!
 fi
 /usr/bin/lxpolkit &
-if [ -f "$HOME/.config/lad/auto-check" ]; then
+if [ -f "$lad_config/auto-check" ]; then
     (sleep 90; /usr/bin/oppc-notify) &
 fi
 wait "$wm"

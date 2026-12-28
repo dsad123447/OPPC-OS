@@ -14,15 +14,25 @@ PANEL_PINS = STATE / "panel-pins.json"
 PIN_LAUNCHERS = STATE / "panel-launchers"
 
 
-def save(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
-        stream.write(text)
+def _publish(path, text, *, shortcut=False):
+    stream=tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                       prefix=".oppc-", delete=False)
     temp = Path(stream.name)
     try:
-        temp.replace(path)
+        with stream:
+            stream.write(text)
+        if shortcut:
+            temp.chmod(0o755)
+            os.link(temp,path)
+        else:
+            temp.replace(path)
     finally:
         temp.unlink(missing_ok=True)
+
+
+def save(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _publish(path,text)
 
 
 def panel_pins():
@@ -119,22 +129,15 @@ def launcher_text(app,token):
 
 def native_link(path,app,token):
     # Publish only a complete file. Never replace a file or a dangling symlink.
-    data=launcher_text(app,token)
-    with tempfile.NamedTemporaryFile(mode="w",encoding="utf8",dir=path.parent,prefix=".oppc-",delete=False) as f:
-        temp=Path(f.name)
-        f.write(data)
-    try:
-        temp.chmod(0o755)
-        os.link(temp,path)
-    finally:temp.unlink(missing_ok=True)
+    _publish(path,launcher_text(app,token),shortcut=True)
 
 def migrate_link(path):
+    target=path.with_suffix(".desktop")
+    if os.path.lexists(target):return
     app=link_app(path)
     token=hashlib.sha256(os.fsencode(app.get_filename())).hexdigest()
     original=("OPPC1 "+token+"\n").encode()
     if path.read_bytes()!=original:return
-    target=path.with_suffix(".desktop")
-    if target.exists() or target.is_symlink():return
     backup=STATE/"shortcuts-backup-a5"/token/path.name
     backup.parent.mkdir(parents=True,exist_ok=True)
     if not backup.exists():
@@ -166,6 +169,7 @@ def desktop_shortcut(entry, desktop=None, label=None):
     for i in range(1,1001):
         name=label if i==1 else f"{label} ({i})"
         path=desktop/(name+".desktop")
+        if os.path.lexists(path):continue
         try:native_link(path,app,token)
         except FileExistsError:continue
         return path

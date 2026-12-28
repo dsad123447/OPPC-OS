@@ -55,6 +55,9 @@ def main():
         with sp.Popen(["nice","-n","15","clamscan","--alert-exceeds-max","--",path],stdout=sp.PIPE,stderr=sp.STDOUT) as proc:
             progress=sp.call(["zenity","--progress","--pulsate","--auto-close","--title=ClamAV"],stdin=proc.stdout)
             proc.stdout.close()
+            if progress:
+                proc.terminate()
+                if progress==1:return
             if progress or proc.wait():return dialog("error",t("Проверка не пройдена","Scan failed","扫描未通过"))
     elif scan.stdout.strip()!="skip":return
     os.execlp("oppc-admin","oppc-admin","install",str(path),digest)

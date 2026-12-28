@@ -5,7 +5,8 @@ from collections import deque
 PAGE=os.sysconf("SC_PAGE_SIZE")
 def process(folder):
     # The comm field can contain spaces and closing parentheses.
-    text=(folder/"stat").read_text(errors="replace")
+    with open(os.path.join(folder,"stat"),encoding="utf-8",errors="replace") as f:
+        text=f.read()
     prefix,tail=text.rsplit(")",1)
     fields=tail.split()
     return (prefix.split("(",1)[1],int(fields[19]),int(fields[11])+int(fields[12]),
@@ -48,10 +49,11 @@ def snapshot():
                     yield (int(pid),bytes.fromhex(name).decode(errors="replace"),int(start),
                            int(ticks),round(int(pages)*PAGE/1048576,1),state,int(uid))
                 return
-    for d in Path("/proc").iterdir():
-        if not d.name.isdigit():continue
-        try:yield (int(d.name),*process(d))
-        except (OSError,ValueError,IndexError):continue
+    with os.scandir("/proc") as dirs:
+        for d in dirs:
+            if not d.name.isdigit():continue
+            try:yield (int(d.name),*process(d))
+            except (OSError,ValueError,IndexError):continue
 
 class Samples:
     def __init__(self):
@@ -59,12 +61,10 @@ class Samples:
         self.cpu=None
         self.series=deque(maxlen=40)
     def collect(self):
-        ticks,mem,self.temperature=system_sample()
+        ticks,mem,temperature=system_sample()
         delta=ticks[0]-self.cpu[0] if self.cpu else 0
         usage=cpu_percent(self.cpu,ticks) if delta>0 else 0
-        self.cpu=ticks
         ram=100*(1-mem["MemAvailable"]/mem["MemTotal"])
-        self.series.append((usage,ram))
         now={}
         for pid,name,start,proc,rss,state,uid in snapshot():
             key=(pid,start)
@@ -72,7 +72,11 @@ class Samples:
             pc=round(min(100,max(0,100*(proc-before)/delta)),1) if delta>0 else 0
             now[key]=proc
             yield key,(name,pid,pc,rss,state,uid)
+        # A caller may stop iteration early. Advance both CPU baselines together.
+        self.cpu=ticks
         self.previous=now
+        self.series.append((usage,ram))
+        self.temperature=temperature
         self.mem=mem
 def close_process(key):
     import signal

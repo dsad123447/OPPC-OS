@@ -18,7 +18,11 @@ def volumes():
     result=[]
     try:
         data=subprocess.check_output(["lsblk","-Jb","-o","NAME,PATH,TYPE,FSTYPE,LABEL,SIZE,RO,RM,TRAN,MOUNTPOINT,FSSIZE,FSAVAIL,FSUSED,UUID,MODEL"],text=True,timeout=6)
-        result=list(flatten(json.loads(data)["blockdevices"]))
+        # lsblk repeats a shared RAID or LVM volume under each parent.
+        by_device={}
+        for d in flatten(json.loads(data)["blockdevices"]):
+            by_device.setdefault(d.get("path") or d["name"],d)
+        result=list(by_device.values())
     except (OSError,subprocess.SubprocessError,ValueError):
         pass
     if not any(d["mountpoint"]=="/" for d in result):
@@ -32,6 +36,13 @@ def may_unmount(path):
 
 def valid_name(name):
     return bool(name.strip()) and name not in (".","..") and "/" not in name and "\0" not in name
+
+def _ordered(rows,folder,cancel):
+    if cancel.is_set():return []
+    # Every name has the same directory prefix. Fold only the basename.
+    offset=len(os.path.join(os.fspath(folder),""))
+    rows.sort(key=lambda x:(not x[1],x[0][offset:].casefold()))
+    return [] if cancel.is_set() else rows
 
 def _native_scan(folder,hidden,cancel):
     import ctypes as ct
@@ -58,9 +69,7 @@ def _native_scan(folder,hidden,cancel):
                 for record in ct.string_at(data,size.value).decode("utf8").split("\0")[:-1]:
                     kind,length,stamp,name=record.split(" ",3)
                     rows.append((os.path.join(root,name),kind=="1",int(length),int(stamp)))
-            if not more:
-                rows.sort(key=lambda x:(not x[1],x[0].casefold()))
-                return [] if cancel.is_set() else rows
+            if not more:return _ordered(rows,root,cancel)
         return []
     finally:close(handle)
 
@@ -81,13 +90,14 @@ def _python_scan(folder,hidden,cancel):
             # GTK strings must be UTF-8. Do not map an invalid byte to another file.
             try:item.name.encode("utf-8")
             except UnicodeError:continue
-            try:
-                info=item.stat(follow_symlinks=False)
-                isdir=stat.S_ISDIR(info.st_mode) or (item.is_symlink() and item.is_dir())
-                entries.append((item.path,isdir,info.st_size,int(info.st_mtime)))
+            try:info=item.stat(follow_symlinks=False)
             except OSError:continue
-    entries.sort(key=lambda x:(not x[1],x[0].casefold()))
-    return [] if cancel.is_set() else entries
+            isdir=stat.S_ISDIR(info.st_mode)
+            if stat.S_ISLNK(info.st_mode):
+                try:isdir=item.is_dir()
+                except OSError:pass  # A loop or unreadable target is still a visible link.
+            entries.append((item.path,isdir,info.st_size,int(info.st_mtime)))
+    return _ordered(entries,folder,cancel)
 
 class History:
     def __init__(self,path):

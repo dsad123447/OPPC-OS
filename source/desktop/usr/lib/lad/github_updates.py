@@ -130,10 +130,10 @@ def download(url, raw, path, progress=None):
         raise ValueError("Invalid envelope")
     if shutil.disk_usage(path.parent).free < m["size"] + 2**20:
         raise ValueError(t("Недостаточно места.", "Not enough free space.", "可用空间不足。"))
-    with path.open("xb") as f:
-        try:
+    f = path.open("xb")
+    try:
+        with f:
             transfer(url, f, m["size"], m["sha256"], progress)
-        except Exception:
-            f.close()
-            path.unlink(missing_ok=True)
-            raise
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise

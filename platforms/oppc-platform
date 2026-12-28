@@ -1,0 +1,32 @@
+#!/usr/bin/python3
+"""Read-only platform report. Never infer a board's bootloader from the ISA."""
+import json
+from pathlib import Path
+import platform
+import subprocess
+
+
+def report():
+    dt = Path("/proc/device-tree")
+    def field(name):
+        try:
+            return (dt / name).read_bytes().rstrip(b"\0").decode("utf-8", "replace")
+        except OSError:
+            return ""
+    arch = subprocess.check_output(["dpkg", "--print-architecture"], text=True).strip()
+    boards = {
+        "xunlong,orangepi-pc": "sun8i-h3-orangepi-pc",
+        "xunlong,orangepi-pc-plus": "sun8i-h3-orangepi-pc-plus",
+        "xunlong,orangepi-one": "sun8i-h3-orangepi-one",
+        "sinovoip,bpi-m2-plus": "sun8i-h3-bananapi-m2-plus",
+    }
+    ids = field("compatible").split("\0")
+    h3 = next((boards[x] for x in ids if x in boards), None) if "allwinner,sun8i-h3" in ids else None
+    return dict(architecture=arch, machine=platform.machine(),
+                kernel=platform.release(), uefi=Path("/sys/firmware/efi").is_dir(),
+                model=field("model") or None, h3_dtb=h3 and h3+".dtb",
+                session="lad", version="0.3.2-dev1")
+
+
+if __name__ == "__main__":
+    print(json.dumps(report(), ensure_ascii=False, indent=2))

@@ -19,9 +19,15 @@ panel.add(status)
 sync=Gtk.Button(label=t("Применить и синхронизировать","Apply and sync now","应用并立即同步"))
 panel.add(sync)
 def save(*_):
-    panel.set_sensitive(False)
     target=panel.zone.get_active_id()
-    proc=subprocess.Popen(["oppc-admin","clock",target])
+    if not target:
+        status.set_text(t("Выберите часовой пояс.","Select a time zone.","请选择时区。"))
+        return
+    try:proc=subprocess.Popen(["oppc-admin","clock",target])
+    except OSError:
+        status.set_text(t("Не удалось запустить настройку времени.","Could not start time configuration.","无法启动时间设置。"))
+        return
+    panel.set_sensitive(False)
     def done():
         if proc.poll() is None:return True
         panel.set_sensitive(True)

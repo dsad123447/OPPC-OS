@@ -1,0 +1,7 @@
+OPPC OS 0.3.2 Dev 1 / Debian netinst remix
+Use Graphical install or Install. A working Debian mirror and Internet access
+are required for the desktop. Choose the disk yourself. Back up files first.
+Experimental. Test in a virtual machine with an empty virtual disk.
+Use the normal OPPC OS session in LightDM.
+The Debian installer and target kernel are Debian builds. No H3 kernel is installed.
+This is not an official Debian image or an Orange Pi SD card image.

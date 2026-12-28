@@ -14,8 +14,10 @@ def selected():
                 return preference
     except (OSError, UnicodeError):
         pass
-    for key in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
-        code = os.getenv(key, "")[:2].lower()
+    locales = os.getenv("LANGUAGE", "").split(":")
+    locales.extend(os.getenv(key, "") for key in ("LC_ALL", "LC_MESSAGES", "LANG"))
+    for locale in locales:
+        code = locale[:2].lower()
         if code in ("ru", "en", "zh"):
             return code
     return "ru"

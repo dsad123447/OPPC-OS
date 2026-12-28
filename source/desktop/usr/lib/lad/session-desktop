@@ -144,7 +144,7 @@ def bookmarks():
 def refresh_icons():
     from desktop_tools import migrate_link
     from gi.repository import GLib
-    folder=Path(subprocess.check_output(["xdg-user-dir","DESKTOP"],text=True).strip())
+    folder=Path(subprocess.check_output(["xdg-user-dir","DESKTOP"],text=True).rstrip("\n"))
     if folder.is_absolute() and folder!=Path.home():
         for path in folder.glob("*.oppc"):
             try:migrate_link(path)

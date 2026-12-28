@@ -10,6 +10,7 @@ with tempfile.TemporaryDirectory() as d:
     (p/"dir").mkdir()
     (p/"hidden link").symlink_to("dir")
     (p/"bad link").symlink_to("missing")
+    (p/"loop").symlink_to("loop")
     (p/".hidden").touch()
     (p/"new\nline").write_bytes(b"012345")
     os.close(os.open(os.fsencode(p)+b"/bad\xff",os.O_CREAT|os.O_WRONLY,0o600))
@@ -22,7 +23,8 @@ with tempfile.TemporaryDirectory() as d:
             start=time.process_time()
             rows[idx]=methods[idx](p,i%2==0,cancel)
             results[idx].append((time.process_time()-start)*1000)
-        assert rows[0]==rows[1] and len(rows[0])==1504+(i%2==0)
+        assert rows[0]==rows[1] and len(rows[0])==1505+(i%2==0)
+        assert any(path==str(p/"loop") and not folder for path,folder,*_ in rows[0])
     class Stop:
         n=0
         def is_set(self):

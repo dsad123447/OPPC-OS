@@ -272,7 +272,11 @@ class Explorer(Gtk.Window):
         self.go(target)
     def build_views(self):
         self.model=Gtk.ListStore(str,str,str,str,str,GObject.TYPE_INT64,GObject.TYPE_INT64,bool)
+        # GtkListStore copies values synchronously. Reuse typed wrappers on the GTK thread.
+        self.size_value=GObject.Value(GObject.TYPE_INT64,0)
+        self.stamp_value=GObject.Value(GObject.TYPE_INT64,0)
         self.filtered=self.model.filter_new()
+        self.folded_names=[]
         self.query=""
         self.filtered.set_visible_func(lambda m,i,*_:not self.query or self.query in m.get_value(i,1).casefold())
         self.tree=Gtk.TreeView(model=None if self.icons else self.filtered)
@@ -309,9 +313,14 @@ class Explorer(Gtk.Window):
     def append_file(self,row):
         # Skip eight GTK type lookups per row. Sizes and timestamps need explicit int64.
         p,name,icon,display,date,n,stamp,folder=row
+        # Bound the optional name cache on 1 GiB boards. GTK remains authoritative.
+        if self.folded_names is not None:
+            if len(self.folded_names)<16384:self.folded_names.append(name.casefold())
+            else:self.folded_names=None
+        self.size_value.set_int64(n)
+        self.stamp_value.set_int64(stamp)
         self.model.insert_with_values(-1,(0,1,2,3,4,5,6,7),(
-            p,name,icon,display,date,GObject.Value(GObject.TYPE_INT64,n),
-            GObject.Value(GObject.TYPE_INT64,stamp),folder))
+            p,name,icon,display,date,self.size_value,self.stamp_value,folder))
     def sort(self,i,col):
         old,order=self.model.get_sort_column_id()
         order=Gtk.SortType.DESCENDING if old==i and order==Gtk.SortType.ASCENDING else Gtk.SortType.ASCENDING
@@ -342,7 +351,11 @@ class Explorer(Gtk.Window):
     def refilter(self):
         query=self.search.get_text().casefold()
         if query==self.query:return
-        self.query=query
+        old,self.query=self.query,query
+        # Keep the new query for incoming rows, even when today's rows are unchanged.
+        names=self.folded_names
+        if names is not None and not any((old in name)!=(query in name) for name in names):
+            return
         self.filtered.refilter()
         if self.path not in (PC,DISKS):self.count()
     def count(self):
@@ -369,6 +382,7 @@ class Explorer(Gtk.Window):
         self.search.set_visible(not dash)
         if reset:self.search.set_text("")
         keep=set(self.selected()) if not reset and not dash else set()
+        self.folded_names=[]
         if len(self.model)>128:
             view=self.grid if self.icons else self.tree
             view.set_model(None)
@@ -737,9 +751,12 @@ class Explorer(Gtk.Window):
             else:self.walk(1 if key=="right" else -1)
         elif isinstance(focus,Gtk.Entry):
             if key!="escape":return False
-            self.search.set_text("")
-            self.reload()
-            (self.grid if self.icons else self.tree).grab_focus()
+            if focus is self.address:
+                self.address.set_text(self.path if browse else location(self.path))
+            else:
+                self.search.set_text("")
+                self.refilter()
+            if browse:(self.grid if self.icons else self.tree).grab_focus()
         elif not browse:return False
         elif ctrl:
             action={"h":self.toggle_hidden,"a":self.selection().select_all,"c":lambda:self.copy(False),"x":lambda:self.copy(True),"v":self.paste}.get(key)

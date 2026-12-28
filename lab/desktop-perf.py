@@ -95,6 +95,11 @@ metrics={"menu_cpu_ms":round(elapsed*1000,1)}
 assert len(app.rows)==1 and app.rows[0].get_display_name()=="Studio 01"
 print("MENU 40 apps, 6 refreshes, CPU ms",round(1000*elapsed,1),
       "first matching widget retained",app.list.get_children()[0]==original[1],flush=True)
+if "--ui-search" in sys.argv:
+    assert app.list.get_children()[0]==original[1]
+    back=time.process_time()
+    for q in ["studio 0","studio","stu","","STUDIO 01"]:search(q)
+    metrics["menu_expand_cpu_ms"]=round(1000*(time.process_time()-back),1)
 for q,n in [("ТЕСТ",40),("画面",40),("absent",0),("test04",1)]:
     search(q)
     assert len(app.rows)==n
@@ -110,6 +115,37 @@ if hasattr(app,"launch_first"):
     app.entry.set_text("studio 33")
     app.entry.emit("activate")
     assert seen==["test33.desktop"]
+if "--ui-search" in sys.argv:
+    app.switch(None,1)
+    search("absent")
+    if hasattr(app,"saved_rows"):assert len(app.saved_rows)<=40
+    search("")
+    assert len(app.rows)==40 and all(c.get_visible() for c in app.list.get_children())
+    search("studio 33")
+    removed=items.pop(33)
+    app.apps_changed()
+    assert not app.rows
+    items.append(removed)
+    app.apps_changed()
+    assert [a.get_id() for a in app.rows]==["test33.desktop"]
+    app.switch(None,0)
+    assert [a.get_id() for a in app.rows]==env["DEFAULTS"]
+if "--limits" in sys.argv:
+    for i in range(40,100):
+        path=apps/f"test{i}.desktop"
+        path.write_text(f"[Desktop Entry]\nType=Application\nName=Studio {i}\nExec=/bin/true\n")
+        items.append(gio.DesktopAppInfo.new_from_filename(str(path)))
+    app.apps_changed()
+    app.switch(None,1)
+    assert len(app.rows)==100
+    for q in ["absent","Studio 3","Studio 39","absent"]:
+        search(q)
+        assert len(app.saved_rows)<=40
+    app.toggle_pin(None,"test39.desktop")
+    search("")
+    assert len(app.rows)==100 and app.list.get_row_at_index(39).pinned
+    assert all(c.get_visible() for c in app.list.get_children())
+    print("MENU_LIMIT_OK",len(app.rows),flush=True)
 app.window.destroy()
 
 files=load("oppc-home")
@@ -124,16 +160,47 @@ insert=getattr(w,"append_file",w.model.append)
 insert(("large","large","text-x-generic","","",2**34,2**32,False))
 assert list(w.model[0])[5:]==[2**34,2**32,False]
 w.model.clear()
+if hasattr(w,"folded_names"):w.folded_names.clear()
+w.search=Gtk.SearchEntry()
+w.status=Gtk.Label()
+w.history=SimpleNamespace(path="/qa")
 start=time.process_time()
 for i in range(1000):
     insert((str(i),f"Тест {i}","folder","","",0,0,True))
 assert len(w.filtered)==1000
+metrics["insert_cpu_ms"]=round(1000*(time.process_time()-start),1)
+filter_start=time.process_time()
 for q in ("т","те","тест 9","тест 99"):
-    w.query=q
-    w.filtered.refilter()
+    if "--ui-search" in sys.argv:
+        # Measure the actual SearchEntry handler in both checkouts, including no-op queries.
+        w.search.set_text(q)
+        w.refilter()
+    else:
+        w.query=q
+        w.filtered.refilter()
+metrics["filters_cpu_ms"]=round(1000*(time.process_time()-filter_start),1)
 assert len(w.filtered)==11
 print("FILES 1000 rows, 4 filters, CPU ms",round(1000*(time.process_time()-start),1),flush=True)
 metrics["files_cpu_ms"]=round(1000*(time.process_time()-start),1)
+if "--ui-search" in sys.argv:
+    # Each iteration starts and ends at the same prefix, with eleven results.
+    def expand():
+        back=time.process_time()
+        for q,n in [("тест 9",111),("т",1000),("нет",0),("нет!",0),("ТЕСТ 99",11)]:
+            w.search.set_text(q)
+            w.refilter()
+            assert len(w.filtered)==n,(q,len(w.filtered))
+        return round(1000*(time.process_time()-back),1)
+    metrics["files_expand_cpu_ms"]=expand()
+    if "--repeat-filters" in sys.argv:
+        print("BACKSPACE",json.dumps([expand() for _ in range(5)]),flush=True)
+    if "--filter-worker" in sys.argv:
+        print("READY",flush=True)
+        for line in sys.stdin:
+            if line.strip()!="run":break
+            print(expand(),flush=True)
+        w.destroy()
+        sys.exit(0)
 for _ in range(4):
     w.toggle_view()
     assert (w.grid if w.icons else w.tree).get_model()==w.filtered
@@ -150,6 +217,22 @@ loop.run()
 metrics["disk_callbacks"]=len(events)
 assert events
 if "--strict" in sys.argv:assert len(events)==1,events
+if "--limits" in sys.argv:
+    w.search.set_text("empty")
+    w.refilter()
+    w.search.set_text("empty-new")
+    w.refilter()
+    # Two no-match queries in a row must still update the predicate for arriving rows.
+    for i in range(1000,16385):
+        name="empty-new.txt" if i==16384 else f"empty-{i}.txt"
+        insert((str(i),name,"text-x-generic","","",2**34+i,i,False))
+    assert w.folded_names is None and len(w.model)==16385
+    assert len(w.filtered)==1 and w.filtered[0][1]=="empty-new.txt"
+    assert w.filtered[0][5]==2**34+16384
+    w.search.set_text("empty-16383")
+    w.refilter()
+    assert len(w.filtered)==1 and w.filtered[0][5]==2**34+16383
+    print("FILES_LIMIT_OK",len(w.model),flush=True)
 w.destroy()
 folder=base/"items"
 folder.mkdir()

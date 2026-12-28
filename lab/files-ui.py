@@ -30,6 +30,11 @@ def spin(t=1,until=None):
         time.sleep(.04)
     if until:raise RuntimeError("timed out")
 def snap(name):
+    if os.environ.get("QA_SCREEN"):
+        spin(1)
+        win=w.get_window()
+        Gdk.pixbuf_get_from_window(win,0,0,win.get_width(),win.get_height()).savev(os.environ["QA_SCREEN"],"png",[],[])
+        return
     if "--checkout" in sys.argv:return
     spin(1)
     win=Gdk.get_default_root_window()
@@ -47,7 +52,7 @@ snap("files" if lang=="ru" else "files-"+lang)
 assert app["COMPUTER"]=={"ru":"Этот компьютер","en":"This PC","zh":"此电脑"}[lang]
 if lang!="ru":
     print("FILES_TRANSLATION_OK",lang,flush=True)
-    sys.exit()
+    if "--checkout" not in sys.argv:sys.exit()
 class FakeMount:
     def get_root(self):return app["Gio"].File.new_for_path("/media/USB")
     def can_unmount(self):return True
@@ -80,7 +85,21 @@ assert len(w.tabs)==2
 w.search.set_text("план")
 spin(2)
 assert len(w.filtered)==1
-w.search.set_text("")
+if "--checkout" in sys.argv:
+    from types import SimpleNamespace
+    escape=SimpleNamespace(keyval=Gdk.KEY_Escape,state=0)
+    token=w.cancel
+    w.address.grab_focus()
+    w.address.set_text("/unfinished")
+    assert w.keys(w,escape)
+    assert w.address.get_text()==p and w.search.get_text()=="план"
+    assert len(w.filtered)==1 and w.cancel is token
+    w.search.grab_focus()
+    assert w.keys(w,escape)
+    assert len(w.filtered)==5 and w.cancel is token
+    print("GTK_ESCAPE_OK",flush=True)
+else:
+    w.search.set_text("")
 spin(1)
 w.toggle_hidden()
 spin(15,lambda:len(w.model)==6)
@@ -128,14 +147,21 @@ if "--checkout" in sys.argv:
     bulk=base/"bulk"
     bulk.mkdir()
     for i in range(600):(bulk/f"test-{i}.txt").touch()
+    for name in ("计划.txt","План.txt"):(bulk/name).touch()
     w.go(str(bulk))
-    spin(45,lambda:len(w.model)==600)
+    spin(45,lambda:len(w.model)==602)
     assert all(row[4] and row[3] for row in w.model)
+    for query,matches in (("test-",600),("TEST-59",11),("нет",0),("空",0),("计划",1),("план",1),("",602)):
+        w.search.set_text(query)
+        w.refilter()
+        assert len(w.filtered)==matches
+    print("FILES_SEARCH_OK",lang,len(w.model),flush=True)
     w.reload()
     w.go(str(base/"Music"))
     spin(20,lambda:len(w.model)==1)
     spin(.6)
     assert len(w.model)==1 and w.model[0][1]=="OPPC.txt"
+    if hasattr(w,"folded_names"):assert w.folded_names==["oppc.txt"]
     w.changed()
     w.hardware()
     GLib.idle_add(w.destroy)

@@ -11,6 +11,7 @@ hold=False
 folder=str(Path.home())
 while args:
     opt=args.pop(0)
+    if opt in ("-e","-T","--directory") and not args:sys.exit(2)
     if opt=="-e":break
     if opt=="-hold":hold=True
     elif opt=="-T":title=args.pop(0)
@@ -84,6 +85,14 @@ term.connect("child-exited",ended)
 win.connect("destroy",Gtk.main_quit)
 win.show_all()
 term.grab_focus()
-term.spawn_sync(Vte.PtyFlags.DEFAULT,folder,args or ["/bin/bash"],None,GLib.SpawnFlags.SEARCH_PATH,None,None,None)
+try:
+    term.spawn_sync(Vte.PtyFlags.DEFAULT,folder,args or ["/bin/bash"],None,GLib.SpawnFlags.SEARCH_PATH,None,None,None)
+except (GLib.Error,OSError) as exc:
+    dialog=Gtk.MessageDialog(transient_for=win,modal=True,message_type=Gtk.MessageType.ERROR,
+        buttons=Gtk.ButtonsType.CLOSE,text=t("Не удалось запустить команду","Could not start command","无法启动命令"))
+    dialog.format_secondary_text(str(exc))
+    dialog.run()
+    dialog.destroy()
+    sys.exit(1)
 Gtk.main()
 sys.exit(status)

@@ -15,6 +15,23 @@ def select(*options):
     return r.stdout.rstrip("\n")
 
 def launch(game):
+    if game=="mindustry":
+        from store import mindustry_status
+        import hashlib
+        # A distro-provided native port may exist even when the upstream JAR is incompatible.
+        exe=shutil.which("mindustry",path="/usr/local/bin:/usr/bin:/usr/games")
+        if exe:return [exe]
+        arch=subprocess.check_output(["dpkg","--print-architecture"],text=True).strip()
+        if arch!="amd64":fail(mindustry_status(arch)+" · "+arch)
+        java=shutil.which("java")
+        if not java:fail(t("Нужна Java. Установите default-jre через APT.","Install default-jre with APT.","请用 APT 安装 default-jre。"))
+        jar=Path(select("--file-selection","--title=Mindustry 160.9 · Mindustry.jar","--file-filter=*.jar")).resolve()
+        valid=False
+        if jar.is_file() and jar.stat().st_size==88584607:
+            with jar.open("rb") as f:
+                valid=hashlib.file_digest(f,"sha256").hexdigest()=="6ba1e7d9464d212eba7b1aa1808a1812b9924c0be766faa4a54a2f1511fb31a1"
+        if not valid:fail(t("Файл не совпадает с официальным Mindustry.jar 160.9. Запуск отменён.","Not the official 160.9 Mindustry.jar. Launch cancelled.","文件与官方 160.9 版本不匹配，已取消。"))
+        return [java,"-jar",str(jar)]
     if game=="steam":
         steam=shutil.which("steam")
         machine=os.uname().machine
@@ -36,9 +53,15 @@ def launch(game):
             fail(reason+"\n\n"+"\n".join(report))
         return [steam]
     if game=="half-life":
+        steam=shutil.which("steam")
+        if steam and os.uname().machine=="x86_64":
+            mode=select("--list","--title=Half-Life","--column=Launcher","Steam","Xash3D")
+            if mode=="Steam":return [steam,"-applaunch","70"]
+            if mode!="Xash3D":raise SystemExit(0)
         engine=shutil.which("xash3d") or shutil.which("xash3d-fwgs")
-        if not engine:fail(t("Установите Xash3D FWGS и игровые модули для ARM.","Install Xash3D FWGS and ARM game modules.","请先安装 Xash3D FWGS 和 ARM 游戏模块。"))
+        if not engine:fail(t("Не найден Xash3D FWGS. Нужны движок и игровые модули под ваш процессор, а также папка valve из вашей копии Half-Life.","Install Xash3D FWGS and game modules for your CPU. Use the valve folder from your copy of Half-Life.","请安装适合本机处理器的 Xash3D FWGS 和游戏模块，并使用自己游戏副本的 valve 文件夹。"))
         valve=Path(select("--file-selection","--directory","--title=Half-Life · valve"))
+        if (valve/"valve").is_dir():valve=valve/"valve"
         if valve.name!="valve" or not (valve/"liblist.gam").is_file():fail("Half-Life · valve/liblist.gam")
         os.chdir(valve.parent)
         return [engine,"-game","valve"]
@@ -52,11 +75,12 @@ def launch(game):
     else:
         wad=Path(select("--file-selection","--title=Doom · IWAD","--file-filter=*.wad *.WAD"))
     if not wad.is_file():fail(str(wad))
-    mode=select("--list","--radiolist","--title=OPPC · H3","--column=","--column=px","TRUE","640x480","FALSE","480x360","FALSE","800x600")
+    mode=select("--list","--radiolist","--title=OPPC · Doom","--column=","--column=px","TRUE","640x480","FALSE","480x360","FALSE","800x600")
     if mode not in ("480x360","640x480","800x600"):raise SystemExit(0)
     return [engine,"-iwad",str(wad),"-geom",mode+"w"]
 
 if __name__=="__main__":
+    if len(sys.argv)<2:raise SystemExit(2)
     try:
         args=launch(sys.argv[1])
         os.execv(args[0],args)

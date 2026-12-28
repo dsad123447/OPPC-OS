@@ -15,11 +15,10 @@ esac
 mkdir -p "$HOME/.config/lad"
 report=$(mktemp)
 trap 'rm -f "$report"' EXIT
-if ! mpv --force-window=yes --profile=fast --framedrop=vo --demuxer-max-bytes=24MiB --demuxer-max-back-bytes=4MiB --hwdec=auto-safe --script=/usr/share/lad/stats.lua --msg-level=all=warn "$@" > "$report" 2>&1; then
-    case "${LANG:-}" in
-        zh*) title='无法播放视频' ;;
-        ru*) title='Не удалось воспроизвести видео' ;;
-        *) title='Could not play the video' ;;
-    esac
+mpv --force-window=yes --profile=fast --framedrop=vo --demuxer-max-bytes=24MiB --demuxer-max-back-bytes=4MiB --hwdec=auto-safe --script=/usr/share/lad/stats.lua --msg-level=all=warn "$@" > "$report" 2>&1 || {
+    status=$?
+    . /usr/lib/lad/i18n.sh
+    title=$(tr_ui 'Не удалось воспроизвести видео' 'Could not play the video' '无法播放视频')
     zenity --text-info --title="$title" --width=620 --height=350 --filename="$report" || :
-fi
+    exit "$status"
+}
