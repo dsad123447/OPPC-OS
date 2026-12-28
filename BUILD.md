@@ -1,4 +1,9 @@
-# OPPC OS v0.3.0 Alpha 3
+# OPPC OS 0.3.2 Dev 1
+
+Use the [desktop build instructions](platforms/README.md) for the armhf update and portable DEBs. The Orange Pi desktop package uses the verified 0.3.0 Alpha 6 package as a build input. The [test report](platforms/DEV032-QA.md) covers the desktop update and the separate H3 kernel experiment.
+
+## Full SD installers · 0.3.0 Alpha 3
+
 
 On Debian 13, follow [A64](lab/A64.md), place the official OPPC-v0.3.0-Alpha2-armhf.deb in the project root and run `sh lab/build-030a3.sh`. This is a build input only. Users can flash Alpha 3 directly. Use LF checkouts and preserve file modes. The builder checks the input digest, cross-compiles the directory reader, adds the interpreter and samples, then checks the repacked tree.
 

@@ -1,58 +1,71 @@
 <p align="center"><img src="oppc.svg" width="76" alt="OPPC"></p>
 
-# OPPC OS v0.3.0 Alpha 6
+# OPPC OS 0.3.2 Dev 1
+
+**Orange Pi PC v1.3 · Allwinner H3 · armhf** · Debian 13 / Armbian · Openbox · GTK 3 · Python · Rust
+
+**[Скачать 0.3.2 · Download · 下载 DEB][deb]** · [Подпись · Signature · 签名][manifest] · [GitHub Release][release] · [SHA-256][sha]
+
+### Обновление с 0.3.0 Alpha 6 · Update from Alpha 6 · 从 Alpha 6 升级
+
+**RU** Откройте **Параметры → Обновления**. Включите **«Включать предварительные выпуски»** и нажмите **«Проверить обновления на GitHub» → «Скачать и установить»**. Перезагрузите плату. С 0.3.0 Alpha 6 можно сразу перейти на 0.3.2 Dev 1, сохранив карту и ядро.
+
+**EN** Open **Settings → Updates**, enable **Include prereleases**, then select **Check GitHub for updates → Download and install**. Restart the board. Upgrade directly from Alpha 6 without reflashing the card or replacing the kernel.
+
+**中文** 打开**设置 → 更新**，勾选**包含预发布版本**，点击**检查 GitHub 更新 → 下载并安装**，完成后重启。可从 Alpha 6 直接升级，无需重刷存储卡，内核保持不变。
+
+| Сценарий · Task · 测试 | 0.3.1 Dev 2 | 0.3.2 Dev 1 |
+| --- | ---: | ---: |
+| Поиск в «Пуске» · Start search · 开始菜单搜索 | 50.7 ms | 34.1 ms |
+| 1000 файлов и 4 фильтра · 1000 files and 4 filters · 1000 个文件和 4 次筛选 | 809.0 ms | 536.5 ms |
+
+Медиана времени ЦП в Debian amd64 под QEMU. Проверка на плате ещё предстоит. · Median CPU time in QEMU, hardware tests pending. · QEMU 中的 CPU 时间中位数，实机测试尚未完成。
+
+[Отчёт · Test results · 测试报告](platforms/DEV032-QA.md) · [Исходники · Source · 源码](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-Source.zip) · [План · Roadmap · 开发计划](ROADMAP.md)
+
+[deb]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-armhf.deb
+[manifest]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-armhf.json
+[release]: https://github.com/dsad123447/OPPC-OS/releases/tag/v0.3.2-dev1-orangepi
+[sha]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/SHA256-OrangePi.txt
 
 **[Telegram · @oppc_os](https://t.me/oppc_os)** — новости, обои и эксперименты · News, wallpapers and experiments · 动态、壁纸与实验
 
 **[Обои · Wallpapers · 壁纸](wallpapers/)** · [Орби / Orbi](wallpapers/Orbi.png) · [1080p](wallpapers/live/Orbi-1080p.mp4) · [720p Lite](wallpapers/live/Orbi-720p-Lite.mp4)
 
-**[Обновление · Desktop update · 桌面更新](https://github.com/dsad123447/OPPC-OS/releases/tag/v0.3.0-alpha6)** · [Как обновиться · Update guide · 更新说明](ALPHA-030-6.md)
-
-## Полные установщики · Full installers · 完整安装程序 · Alpha 3
-
-**[Скачать · Download · 下载](https://github.com/dsad123447/OPPC-OS/releases/tag/v0.3.0-alpha3)** · [Инструкция · Guide · 安装说明](ALPHA-030-3.md) · [Терминал · Terminal · 终端](ALPHA-030-2.md)
-
-**RU** На новую microSD сразу ставится 0.3.0. Скачайте один полный установщик из таблицы. Запись стирает выбранную карту.
-
-**EN** Flash 0.3.0 directly using one full installer below. Writing the image erases the selected card.
-
-**中文** 下载下方对应平台的完整安装程序，直接写入 0.3.0。写入会清空所选存储卡。
-
-**Orange Pi PC v1.3 · Allwinner H3 · armhf**  
-Debian 13 / Armbian · Openbox · GTK 3 · Python 3 · Rust
-
 **[Поддержать OPPC · Support OPPC · 支持 OPPC](https://www.donationalerts.com/r/fredich_zar)**<br>DonationAlerts · fredich_zar
 
 [Русский](#русский) · [English](#english) · [简体中文](#简体中文)
 
-[Планы 0.2.9 и 0.3.0 · Roadmap · 开发计划](ROADMAP.md) — OPPC Store, OPPC Bridge, Rust, проверка пакетов DEB
+## Чистая установка · First install · 全新安装
 
-## OPPC OS v0.3.0 Alpha 3 · Orange Pi PC v1.3 · armhf
+**0.3.0 Alpha 3** · Полные установщики для новой карты · Full SD card installers · 完整安装程序
 
-**[Обновление / Update / 更新包 · DEB](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.0-alpha3/OPPC-v0.3.0-Alpha3-armhf.deb)** · [USB export](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.0-alpha3/OPPC-v0.3.0-Alpha3-USB.exe) · [SHA-256](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.0-alpha3/OPPC-v0.3.0-Alpha3-SHA256SUMS.txt)
+Запись сотрёт выбранную карту. Сохраните резервную копию. Для обновления уже установленной Alpha 6 используйте Центр обновлений выше.
+
+Writing an image erases the selected card. Back it up first. On Alpha 6, use Update Center above.
+
+写入镜像会清空所选存储卡，请先备份。已安装 Alpha 6 的用户请使用上方的更新中心。
 
 | Windows x64 | Linux | macOS 12+ · experimental |
 | --- | --- | --- |
 | [EXE](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.0-alpha3/OPPC-v0.3.0-Alpha3-OrangePi-PC.exe) | [ZIP · Install.sh](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.0-alpha3/OPPC-v0.3.0-Alpha3-Linux.zip) | [ZIP · Install.command](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.0-alpha3/OPPC-v0.3.0-Alpha3-macOS.zip) |
 
-### Русский
-Чтобы обновить 0.2.9 Dev 3 или 0.3.0 Alpha 1–2, сохраните резервную копию, скачайте DEB на плату и выберите его в Центре обновлений. После установки перезагрузитесь. Для следующих подписанных выпусков откройте **Параметры → Обновления → Проверить обновления на GitHub**. Предварительные выпуски можно отключить. Пакеты Debian и ядро обновляются отдельно.
-
-Проводник показывает сведения о DEB и проверяет архитектуру. Для старого профиля доступно **Параметры → Устройство → Восстановить открытие DEB**. В магазине включите «На испытании», чтобы увидеть пять кандидатов. Tiny86 на Rust выполняет небольшие примеры i386. Steam и Windows EXE не запускаются.
-
-### English
-Back up your card, select the local armhf DEB in OPPC Update Center on 0.2.9 Dev 3 or 0.3.0 Alpha 1–2, then reboot. Future signed desktop releases are available from **Settings → Updates → Check GitHub for updates**. OPPC Store has five applications under Testing pending hardware checks. Bridge inspects packages and executables. Tiny86 runs a small subset of static i386 examples. No Steam or Windows runtime.
-
-### 简体中文
-请先备份存储卡。在 0.2.9 Dev 3 或 0.3.0 Alpha 1–2 的更新中心选择本地 armhf DEB，安装后重启。之后可通过 **设置 → 更新 → 检查 GitHub 更新** 获取已签名的桌面更新。商店的“测试中”选项可显示五款待验证应用。Bridge 可识别软件包架构。Tiny86 仅能运行部分简单的 i386 示例，暂不支持 Steam 或 Windows 程序。
-
-**Чистая установка стирает карту. / Flashing erases the card. / 全新写入将清空存储卡。**
-
 Все три установщика создают карту для Orange Pi PC. Для Linux и macOS полностью распакуйте ZIP и запустите скрипт в терминале. / All three installers write an Orange Pi PC card. Extract the entire ZIP before running the script. / 三个平台的安装程序均用于制作 Orange Pi PC 启动卡，请完整解压 ZIP 后在终端中运行脚本。
+
+<details>
+<summary>Архив 0.3.0 · Earlier releases · 历史版本</summary>
+
+[Alpha 6](https://github.com/dsad123447/OPPC-OS/releases/tag/v0.3.0-alpha6) · [Alpha 6 guide](ALPHA-030-6.md) · [Alpha 3 guide](ALPHA-030-3.md) · [Терминал · Terminal · 终端](ALPHA-030-2.md)
+
+## OPPC OS v0.3.0 Alpha 3 · Orange Pi PC v1.3 · armhf
+
+**[Обновление / Update / 更新包 · DEB](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.0-alpha3/OPPC-v0.3.0-Alpha3-armhf.deb)** · [USB export](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.0-alpha3/OPPC-v0.3.0-Alpha3-USB.exe) · [SHA-256](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.0-alpha3/OPPC-v0.3.0-Alpha3-SHA256SUMS.txt)
 
 **Alpha** · Verified package installation and filesystem in QEMU. No physical board or Mac test for this release. [Rust demos](lab/A64.md) · [Results](ALPHA-030-3.md)
 
 [Guide / Инструкция](https://github.com/dsad123447/OPPC-OS/blob/v0.3.0-alpha3/ALPHA-030-3.md) · [Sources](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.0-alpha3/OPPC-v0.3.0-Alpha3-Sources.zip) · [Inventory](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.0-alpha3/OPPC-v0.3.0-Alpha3-Packages.csv) · [Components](https://github.com/dsad123447/OPPC-OS/blob/v0.3.0-alpha3/COMPONENTS.md) · [0.2.8](https://github.com/dsad123447/OPPC-OS/releases/tag/v0.2.8-preview)
+
+</details>
 
 | Центр обновлений · Update Center | 商店 · Store (Dev 2 preview) |
 | --- | --- |
@@ -91,10 +104,10 @@ Back up your card, select the local armhf DEB in OPPC Update Center on 0.2.9 Dev
 Нажмите **Win+E** и откройте папку одним щелчком. Правая кнопка показывает действия. Звезда добавляет папку в избранное. **Ctrl+T** открывает вкладку, **Ctrl+L** переводит курсор в адрес, **Ctrl+F** фильтрует текущую папку. Копируйте и переносите файлы между вкладками одного окна. В разделе «Диски» доступны свободное место и отключение поддерживаемых томов. Перед отключением закройте файлы. [Подробная инструкция](Guide.txt)
 
 **Требования**  
-Плата с 1 ГБ ОЗУ, монитор HDMI, USB-клавиатура и мышь. Рекомендуем microSD от 16 ГБ. Для обновления нужны OPPC 0.2.9 Dev 3 / 0.3.0 Alpha 1–2 (armhf), пароль администратора и интернет для зависимостей. Для переноса через EXE нужны Windows x64 с .NET Framework 4.x и флешка.
+Плата с 1 ГБ ОЗУ, монитор HDMI, USB-клавиатура и мышь. Рекомендуем microSD от 16 ГБ. Для установки обновления нужны права администратора и интернет для зависимостей.
 
-1. Сохраните важные файлы. Скачайте EXE, сверьте SHA-256 и выберите «Сохранить обновление на флешку…». Можно сразу скачать DEB на плату.
-2. Откройте **Win+I → Обновления → Центр обновлений → Проверить обновления системы**. Нажмите «Выбрать обновление OPPC…», укажите DEB и проверьте сумму. Подтвердите установку и перезагрузитесь.
+1. Сохраните важные файлы. На Alpha 6 используйте проверку обновлений на GitHub.
+2. Для ручной установки сохраните [пакет][deb] и [подписанный файл OPPC-armhf.json][manifest] в одну папку. Нажмите **«Выбрать обновление OPPC…»**, выберите DEB и после установки перезагрузите плату.
 3. Перейдите в **Оформление → Язык всей системы** и войдите заново. Личные файлы сохраняют названия. Перевод сторонних программ зависит от их языковых пакетов.
 
 В мастере нажмите **F2** для теста обеих кнопок, **F5** для возврата курсора в центр, **Esc** для выхода из теста. **1–3** меняют язык, **Tab** перемещает фокус. При быстром входе сохраните пароль администратора для обновлений. Если войти в профиль невозможно, пакет сам по себе не восстановит доступ.
@@ -112,10 +125,10 @@ Choose the country and time zone on step two. Check the local clock including se
 Press **Win+E**. Click once to open an item or right-click for actions. Star a folder to pin it. **Ctrl+T** opens a tab, **Ctrl+L** focuses the address and **Ctrl+F** filters the current folder. Copy and move files between tabs in the same window. Drives shows free space. Close open files before unmounting supported volumes.
 
 **Requirements**  
-Target board with 1 GB RAM, HDMI display, USB keyboard and mouse. A 16 GB or larger microSD card is recommended. For an in-place update use an existing OPPC 0.2.9 Dev 3 / 0.3.0 Alpha 1–2 (armhf) installation, an administrator password and internet access for dependencies. The optional USB updater needs Windows x64, .NET Framework 4.x and a USB drive.
+Use a board with 1 GB RAM, HDMI display, USB keyboard and mouse. A 16 GB or larger card is recommended. Updates require administrator privileges and internet access for dependencies.
 
-1. Back up important files. Check SHA-256 before running the EXE. Select **Save desktop update to USB** or download the DEB directly on the board.
-2. Go to **Win+I → Updates → Update Center → Check system updates**. Select **Choose OPPC update**, verify the DEB checksum, confirm installation and restart.
+1. Back up your files. On Alpha 6, check for updates on GitHub in Update Center.
+2. For a manual update, save the [DEB][deb] and [signed OPPC-armhf.json][manifest] in one folder. Select **Choose OPPC update…**, pick the DEB and restart after installation.
 3. Choose **Appearance → System language** and sign in again. Personal files keep their names. Third-party translations depend on installed language packs.
 
 During setup press **F2** to test both mouse buttons, **F5** to center the pointer and **Esc** to return. Use **1–3** for the language and **Tab** to move between controls. Keep an administrator password for updates even with quick sign-in. This package cannot recover a locked account.
@@ -133,26 +146,24 @@ During setup press **F2** to test both mouse buttons, **F5** to center the point
 按 **Win+E** 打开文件管理器。单击打开文件，右键显示操作菜单。点击星标收藏文件夹。**Ctrl+T** 打开新标签页，**Ctrl+L** 定位地址栏，**Ctrl+F** 筛选当前文件夹。支持在同一窗口的标签页之间复制和移动文件。「磁盘」显示可用空间。卸载支持的卷之前，请先关闭文件。
 
 **系统要求**  
-目标开发板配备 1 GB 内存，需要 HDMI 显示器、USB 键盘和鼠标。建议使用至少 16 GB 的 microSD 卡。更新需要已安装的 OPPC 0.2.9 Dev 3 / 0.3.0 Alpha 1–2 (armhf)、管理员密码和网络连接。可选的 U 盘更新工具需要 Windows x64、.NET Framework 4.x 和 U 盘。
+开发板需配备 1 GB 内存、HDMI 显示器、USB 键盘和鼠标。建议使用至少 16 GB 的 microSD 卡。更新需要管理员权限和网络连接以安装依赖。
 
-1. 备份重要文件，核对 SHA-256。运行 EXE，选择「将更新保存至 U 盘」，也可以在开发板上直接下载 DEB。
-2. 打开 **Win+I → 更新 → 更新中心 → 检查系统更新**。点击「选择 OPPC 更新包」，核对文件校验值，确认安装并重启。
+1. 备份重要文件。Alpha 6 用户可以在更新中心检查 GitHub 更新。
+2. 手动升级时，将 [DEB][deb] 和[签名文件 OPPC-armhf.json][manifest] 保存在同一目录。点击**选择 OPPC 更新包**，选中 DEB，安装完成后重启。
 3. 在 **外观 → 系统语言** 中选择语言并重新登录。个人文件不会被重命名。第三方应用的翻译取决于语言包。
 
 首次设置时按 **F2** 测试鼠标左右键，按 **F5** 将指针移回中央，按 **Esc** 返回。用 **1–3** 选择语言，用 **Tab** 切换焦点。即使使用免密登录，也建议保留管理员密码以便更新。此软件包无法恢复被锁定的账户。
 
-## Verify · Проверка · 校验
-
-~~~powershell
-Get-FileHash .\OPPC-v0.3.0-Alpha3-OrangePi-PC.exe -Algorithm SHA256
-~~~
+## Проверка · Verify · 校验
 
 ~~~sh
-sha256sum OPPC-v0.3.0-Alpha3-armhf.deb
+sha256sum OPPC-v0.3.2-Dev1-armhf.deb
 dpkg-query -W lad-desktop
 ~~~
 
-Expected Debian package version **2.6-6~alpha3**. The public version is **v0.3.0 Alpha 3**. Debian keeps the existing upgrade order from 2.6-1. The full installer embeds the image and DEB. The smaller USB edition only extracts the update package. [Image provenance and third-party components](COMPONENTS.md).
+[SHA256-OrangePi.txt][sha] · **lad-desktop `2.6-8~dev1`** · OPPC OS 0.3.2 Dev 1
+
+The signed manifest binds the version, release tag, architecture, package size and SHA-256. The full installers above still contain 0.3.0 Alpha 3. [Image provenance and third-party components](COMPONENTS.md).
 
 ## Благодарности · Acknowledgements · 致谢
 
@@ -166,14 +177,7 @@ Thanks to **GLOR** for suggesting a GPIO control panel, visible checksum verific
 
 [Build instructions](BUILD.md) · [Desktop](source/desktop) · [Windows installer](sd-installer) · [v0.2.6 Alpha · legacy 2.6 Preview](https://github.com/dsad123447/OPPC-OS/releases/tag/v2.6-preview)
 
-For the armhf release build see [Rust and ARM](DEV-029.md). To build the Python-only version, run from the source archive with Python 3.11.
-
-~~~sh
-python3 source/build/package.py desktop-python-all.deb
-python3 lab/desktop-test.py
-python3 lab/explorer-test.py
-python3 lab/locale-test.py source/desktop/usr
-~~~
+Build the current desktop using [platform builds](platforms/README.md). Run the offline regression tests with `python3 -B lab/check-dev2.py`. The [Rust and ARM notes](DEV-029.md) cover the earlier base build.
 
 To compare responsiveness, record idle memory after two minutes and dropped frames for the same local clip at the same resolution. Include the board model, version, resolution and steps to reproduce in [Issues](https://github.com/dsad123447/OPPC-OS/issues). Never include passwords or pairing keys.
 

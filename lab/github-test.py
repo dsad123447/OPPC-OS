@@ -1,5 +1,6 @@
-"""Run under Xvfb with an extracted OPPC root, its DEB and OPPC-armhf.json.
-Real OpenSSL and dpkg-deb. The test substitutes network, host CPU and APT."""
+"""Test an extracted updater with the candidate DEB and OPPC-armhf.json.
+Optionally supply a captured public GitHub releases list as the fourth argument.
+Use real OpenSSL and dpkg-deb, substituting network, host CPU and APT."""
 import base64
 import hashlib
 import io
@@ -22,6 +23,9 @@ raw=envelope.read_bytes()
 signed=gh.verify(raw)
 body=deb.read_bytes()
 assert hashlib.sha256(body).hexdigest()==signed["sha256"]
+assert len(body)==signed["size"] and deb.name==signed["file"]
+for field in ("Package","Architecture","Version"):
+    assert sp.check_output(["dpkg-deb","-f",str(deb),field],text=True).strip()==signed[field.lower()]
 bad=json.loads(raw)
 bad["data"]=base64.b64encode(base64.b64decode(bad["data"])+b" ").decode()
 broken=json.dumps(bad).encode()
@@ -48,6 +52,12 @@ assert gh.latest(releases,True)==preview and gh.latest(releases,False)==old
 assert gh.latest([dict(preview,assets=[])],True) is None
 files={gh.API:json.dumps([release]).encode(),gh.asset(release,manifest,8192):raw,
        gh.asset(release,signed["file"],gh.lan.MAX):body}
+if len(sys.argv)>4:
+    public=json.loads(Path(sys.argv[4]).read_bytes())
+    published=gh.latest(public,True)
+    assert published and published["tag_name"]==signed["tag"]
+    assert gh.asset(published,manifest,8192) in files
+    files[gh.API]=json.dumps([published]).encode()
 
 class MockOpener:
     def open(self,req,timeout):
@@ -56,7 +66,8 @@ class MockOpener:
         f.headers={"Content-Length":str(len(files[req.full_url]))}
         return f
 
-current="2.6-4~preview1"
+current=os.environ.get("OPPC_TEST_FROM","2.6-4~preview1")
+print("UPGRADE",current,"->",signed["version"],signed["tag"],flush=True)
 real_read=sp.check_output
 def read(args,**kw):
     if list(args)==["dpkg","--print-architecture"]: return "armhf\n"
