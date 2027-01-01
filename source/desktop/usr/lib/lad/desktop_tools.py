@@ -46,8 +46,25 @@ def panel_pins():
             and not any(c in p for c in "\r\n") and Path(p).suffix == ".desktop"]
 
 
+def panel_layout():
+    try:
+        if (STATE / "layout").read_text(encoding="utf-8").strip() == "meridian":
+            return "meridian"
+    except (OSError, UnicodeError):
+        pass
+    return "classic"
+
+
+def set_layout(layout):
+    if layout not in ("meridian", "classic"):
+        raise ValueError(layout)
+    save(STATE / "layout", layout)
+    refresh_panel()
+
+
 def write_panel():
-    base = (SHARE / "tint2rc").read_text(encoding="utf-8")
+    template = "meridian.tint2rc" if panel_layout() == "meridian" else "tint2rc"
+    base = (SHARE / template).read_text(encoding="utf-8")
     items = []
     for entry in panel_pins():
         source = Path(entry)
@@ -74,6 +91,10 @@ def modify_panel(entry, remove=False):
     if not remove:
         pins.append(entry)
     save(PANEL_PINS, json.dumps(pins, ensure_ascii=False) + "\n")
+    refresh_panel()
+
+
+def refresh_panel():
     write_panel()
     # Refresh the panel belonging to this graphical session only.
     try:

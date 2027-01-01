@@ -3,5 +3,5 @@ Type=Application
 Name=Firefox
 Name[ru]=Браузер
 Name[zh_CN]=浏览器
-Icon=firefox-esr
+Icon=/usr/share/lad/browser.svg
 Exec=firefox-esr

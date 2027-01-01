@@ -7,7 +7,9 @@ from desktop_tools import CONFIG,STATE,desktop_shortcut,save,write_panel
 def setup_files():
     profile=CONFIG/"pcmanfm"/"lad"/"desktop-items-0.conf"
     if not profile.exists():
-        save(profile,"[*]\nwallpaper_mode=crop\nwallpaper=/usr/share/lad/aurora.svg\nshow_documents=0\nshow_wm_menu=0\n")
+        if not (STATE/"layout").exists() and not (STATE/"panel.conf").exists():
+            save(STATE/"layout", "meridian")
+        save(profile,"[*]\nwallpaper_mode=crop\nwallpaper=/usr/share/lad/backgrounds/Meridian.svg\nshow_documents=0\nshow_wm_menu=0\n")
     fm=CONFIG/"libfm"/"libfm.conf"
     if not fm.exists():
         save(fm,"[config]\nsingle_click=1\nauto_selection_delay=0\nuse_trash=1\nthumbnail_local=1\nthumbnail_max=1024\nterminal=oppc-terminal -e %s\n[ui]\nbig_icon_size=48\n")

@@ -22,6 +22,7 @@ wm_menu = 1
 launcher_padding = 3 1 8
 launcher_icon_size = 34
 launcher_item_app = /usr/share/lad/start.desktop
+launcher_item_app = /usr/share/applications/oppc-widgets.desktop
 launcher_item_app = /usr/share/lad/web.desktop
 launcher_item_app = /usr/share/lad/files.desktop
 launcher_item_app = /usr/share/applications/lad-settings.desktop

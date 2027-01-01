@@ -1,9 +1,9 @@
 #!/usr/bin/python3
-import gi,subprocess,sys,os
+import gi,sys
 sys.path.insert(0,"/usr/lib/lad")
 from pathlib import Path
 gi.require_version("Gtk","3.0")
-from gi.repository import Gtk,GdkPixbuf,GLib
+from gi.repository import Gtk,GdkPixbuf,GLib,Gio
 from oppc_i18n import t
 from visual import style,title
 root=Path("/usr/share/lad")
@@ -19,21 +19,53 @@ box.pack_start(view,True,True,0)
 w.add(box)
 pane=Gtk.FlowBox(max_children_per_line=3,min_children_per_line=1,selection_mode=Gtk.SelectionMode.NONE,border_width=0)
 view.add(pane)
+status=Gtk.Label(xalign=0)
+box.pack_end(status,False,False,0)
+def finished(job,result,name):
+    pane.set_sensitive(True)
+    try:
+        job.wait_check_finish(result)
+        status.set_text(t("Выбрано","Selected","已选择")+" · "+name)
+    except GLib.Error as error:
+        status.set_text(error.message)
+
 def apply(button,path):
-    if subprocess.call(["pcmanfm","--profile=lad","--wallpaper-mode=crop","--set-wallpaper",str(path)]):
-        button.set_label(t("Ошибка","Error","错误"))
+    if not pane.get_sensitive():
+        return
+    try:
+        job=Gio.Subprocess.new(["pcmanfm","--profile=lad","--wallpaper-mode=crop","--set-wallpaper",str(path)],Gio.SubprocessFlags.NONE)
+    except GLib.Error as error:
+        status.set_text(error.message)
+        return
+    pane.set_sensitive(False)
+    status.set_text(t("Применяем…","Applying…","正在应用…"))
+    job.wait_check_async(None,finished,button.get_label())
 names={"coast":t("Побережье","Coast","海岸"),"aurora":t("Сияние","Aurora","极光"),
     "Ember":t("Угли","Ember","余烬"),"Fjord":t("Фьорд","Fjord","峡湾"),
     "Iris":t("Ирис","Iris","鸢尾"),"Slate":t("Сланец","Slate","板岩")}
-for path in [root/"coast.png",root/"aurora.svg",*sorted((root/"backgrounds").glob("*.svg"))]:
+paths=[root/"coast.png",root/"aurora.svg",*sorted((root/"backgrounds").glob("*.svg"))]
+pending=[]
+for path in sorted(paths,key=lambda p:p.stem!="Meridian"):
     btn=Gtk.Button(label=names.get(path.stem,path.stem.title()))
-    try:
-        pix=GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path),184,103,True)
-        btn.set_image(Gtk.Image.new_from_pixbuf(pix))
-        btn.set_image_position(Gtk.PositionType.TOP)
-        btn.set_always_show_image(True)
-    except GLib.Error:pass
+    preview=Gtk.Image()
+    preview.set_size_request(184,103)
+    btn.set_image(preview)
+    btn.set_image_position(Gtk.PositionType.TOP)
+    btn.set_always_show_image(True)
     btn.connect("clicked",apply,path)
     pane.add(btn)
+    pending.append((preview,path))
+
+def load_preview():
+    preview,path=pending.pop(0)
+    small=root/"previews"/(path.stem+".jpg")
+    try:
+        pix=GdkPixbuf.Pixbuf.new_from_file_at_scale(str(small if small.is_file() else path),184,103,True)
+        preview.set_from_pixbuf(pix)
+    except GLib.Error:
+        preview.set_from_icon_name("image-missing",Gtk.IconSize.DIALOG)
+    return bool(pending)
+
 w.show_all()
+if pending:GLib.idle_add(load_preview)
 Gtk.main()

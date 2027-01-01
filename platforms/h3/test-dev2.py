@@ -33,9 +33,9 @@ def main():
            "-initrd", args.folder/"probe.gz", "-append"]
     failed = []
     release=(boot/"version").read_text().strip()
-    if release not in ("6.18.66-oppc031d2-sunxi","6.18.66-oppc032d1-sunxi"):
+    if release not in ("6.18.66-oppc031d2-sunxi","6.18.66-oppc032d1-sunxi","6.18.66-oppc-meridian-sd"):
         raise SystemExit("Unknown test kernel")
-    dev32=release=="6.18.66-oppc032d1-sunxi"
+    dev32=release in ("6.18.66-oppc032d1-sunxi","6.18.66-oppc-meridian-sd")
     for case, flags, n, profile, base, size in CASES+(EXTRA if dev32 else ()):
         path = args.logs/(case+".log")
         try:

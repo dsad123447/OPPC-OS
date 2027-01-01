@@ -1,14 +1,14 @@
 #!/bin/bash
-# Keep the signed Alpha 6 armhf base's native components. Copy only portable code and art.
+# Keep the signed Dev 1 armhf base's native components. Overlay portable code and the optional armhf launcher.
 set -euo pipefail
-base=OPPC-v0.3.0-Alpha6-armhf.deb
-out=OPPC-v0.3.2-Dev1-armhf.deb
-pc=OPPC-v0.3.2-Dev1-amd64.deb
+base=OPPC-v0.3.2-Dev1-armhf.deb
+out=OPPC-v0.3.2-Dev5-armhf.deb
+pc=OPPC-v0.3.2-Dev5-amd64.deb
 test ! -e "$out"
-echo "56a644edd145397d650da85d3c92b0c773a482a13350c22ab94e39756fea804e  $base" | sha256sum -c -
+echo "22e0e8c03625e7a784636f6658f1a1733e1e59fd765ca4730264a7dbf76dc8e3  $base" | sha256sum -c -
 test "$(dpkg-deb -f "$pc" Architecture)" = amd64
 test "$(dpkg-deb -f "$pc" Package)" = lad-desktop
-test "$(dpkg-deb -f "$pc" Version)" = '2.6-8~dev1'
+test "$(dpkg-deb -f "$pc" Version)" = '2.6-8~dev5'
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 dpkg-deb -R "$base" "$work/arm"
@@ -35,7 +35,19 @@ for src in (root/'pc/usr').rglob('*'):
     else:
         shutil.copy2(src, dst)
 PY
-sed -i 's/^Version:.*/Version: 2.6-8~dev1/;s/^X-OPPC-Release:.*/X-OPPC-Release: v0.3.2 Dev 1/' "$work/arm/DEBIAN/control"
+sed -i 's/^Version:.*/Version: 2.6-8~dev5.1/;s/^X-OPPC-Release:.*/X-OPPC-Release: v0.3.2 Dev 5/' "$work/arm/DEBIAN/control"
+# Sort above the local Dev 5 package, while retaining its display name.
+sed -i 's/"2.6-8~dev5":/"2.6-8~dev5.1":"v0.3.2 Dev 5","2.6-8~dev5":/' "$work/arm/usr/lib/lad/lan.py"
+grep -q '"2.6-8~dev5.1"' "$work/arm/usr/lib/lad/lan.py"
+# The launcher is the only new native component. A portable fallback is included
+# in source/desktop for builders without an armhf Rust toolchain.
+if [[ -n ${OPPC_LAUNCH_ARMHF:-} ]]; then
+    LC_ALL=C readelf -h "$OPPC_LAUNCH_ARMHF" | grep -Eq 'Machine: +ARM$'
+    LC_ALL=C readelf -h "$OPPC_LAUNCH_ARMHF" | grep -q 'hard-float ABI'
+    LC_ALL=C readelf -d "$OPPC_LAUNCH_ARMHF" | grep -q 'libsystemd.so.0'
+    install -m755 "$OPPC_LAUNCH_ARMHF" "$work/arm/usr/bin/oppc-quick"
+    sed -i '/^Depends:/ s/^Depends: /Depends: libsystemd0, /' "$work/arm/DEBIAN/control"
+fi
 cp -p "$work/pc/DEBIAN/postinst" "$work/arm/DEBIAN/postinst"
 SOURCE_DATE_EPOCH=0 dpkg-deb -Zgzip -z9 --root-owner-group -b "$work/arm" "$work/out.deb"
 dpkg-deb -R "$work/out.deb" "$work/check"

@@ -73,6 +73,7 @@ env = load("lad-start")
 Gtk,gio = env["Gtk"],env["Gio"]
 items = [gio.DesktopAppInfo.new(f"test{n:02d}.desktop") for n in range(40)]
 env["Gio"] = SimpleNamespace(AppInfo=SimpleNamespace(get_all=lambda:items),
+    File=gio.File, FileIcon=gio.FileIcon,
     DesktopAppInfo=gio.DesktopAppInfo, ThemedIcon=gio.ThemedIcon, AppInfoMonitor=gio.AppInfoMonitor)
 env["DEFAULTS"]=["test02.desktop","test00.desktop"]
 app = env["Start"]()
@@ -82,10 +83,26 @@ app.do_activate()
 assert [a.get_id() for a in app.rows] == env["DEFAULTS"]
 app.switch(None,1)
 assert len(app.rows)==40
+def finish_rows():
+    # Exercise the actual GLib idle handler, including stale-query cancellation.
+    context=env["GLib"].MainContext.default()
+    deadline=time.monotonic()+15
+    while getattr(app,"batch",0):
+        assert time.monotonic()<deadline, "menu stopped adding rows"
+        context.iteration(False)
+    assert [c.app.get_id() for c in app.list.get_children() if hasattr(c,"app")] == [a.get_id() for a in app.rows]
+
+if hasattr(app,"batch"):
+    assert app.batch and 0<len(app.list.get_children())<40
+    app.entry.set_text("studio 01")
+    app.refresh()
+    assert not app.batch and len(app.list.get_children())==1
+    app.switch(None,1)
+finish_rows()
 def search(q):
     app.entry.set_text(q)
     app.refresh()
-    assert [c.app.get_id() for c in app.list.get_children() if hasattr(c,"app")] == [a.get_id() for a in app.rows]
+    finish_rows()
 original = app.list.get_children()
 start = time.process_time()
 for q in ["s","st","stu","stud","studio 0","studio 01"]:

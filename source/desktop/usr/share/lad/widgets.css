@@ -1,0 +1,98 @@
+#card *, #controls * { transition: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; }
+#card, #controls { color:#f0f7ff; background:#0f1c30; font-family:Sans; }
+#card { border-radius:14px; background:linear-gradient(115deg,#162d45,#101e35); border:1px solid #34516a; }
+#card.clock { background:url("clock-orbit.svg") right center / 130px 122px no-repeat, linear-gradient(112deg,#123049,#125563); }
+#card.iris { background:linear-gradient(115deg,#262342,#211d35); border-color:#4e496e; }
+#card.iris.clock { background:url("clock-orbit.svg") right center / 130px 122px no-repeat, linear-gradient(120deg,#312650,#584a84); }
+#card.frost { background:#e2eef8; color:#15253d; border-color:#b4d2e6; }
+#card.frost.clock { background:url("clock-orbit.svg") right center / 130px 122px no-repeat, linear-gradient(120deg,#edfaff,#a7d6ef); }
+#controls { border-radius:14px; border:1px solid #405977; }
+#controls viewport { background:#101e31; }
+#controls .title { font-size:19px; font-weight:bold; }
+#card button, #controls button { min-width:0;min-height:0; border:none; color:inherit; background:transparent; padding:2px; border-radius:7px; }
+#card button:hover, #controls button:hover, #card button:focus, #controls button:focus { background:rgba(122,193,248,.18); }
+#card .digits, #controls .digits { font-size:55px; font-weight:600; letter-spacing:-2px; }
+#card .digits.short, #controls .digits.short { font-size:36px; letter-spacing:-1px; }
+#card .date, #controls .date { font-size:14px; color:#aceadf; }
+#card .muted, #controls .muted { color:#9cb7ce; font-size:12px; }
+#card.iris .muted, #card.iris .date { color:#dad0ff; }
+#card.frost .muted, #card.frost .date { color:#2c5076; }
+#card .heading, #controls .heading { font-size:15px; font-weight:600; }
+#card .glyph, #controls .glyph {padding:4px 6px;}
+#card .number, #controls .number { font-weight:600; font-size:14px; padding:6px 0; border-radius:8px; }
+#card .today, #controls .today, #card .option.active, #controls .option.active { background:#76e3ce; color:#0a2b37; }
+#card.iris .today { background:#c5b4ff; color:#241636; }
+#card.frost .today { background:#206d86; color:#fff; }
+#card .value, #controls .value { font-size:13px; font-weight:600; }
+#card .warm, #controls .warm { color:#ffb47b; font-weight:600; }
+#card.frost .warm {color:#963e1f;}
+#card progressbar trough, #controls progressbar trough, #card progressbar progress, #controls progressbar progress { min-height:7px; border:0; border-radius:5px; background:#2a4257; }
+#card.frost progressbar trough {background:#a9c5de;}
+#card #cpu progress {background:#66dfc8;}
+#card #ram progress {background:#a4a0ff;}
+#card .place, #controls .place { background:rgba(128,173,221,.10); padding:7px 3px; border-radius:9px; }
+#card .place:hover, #controls .place:hover { background:rgba(128,193,239,.28); }
+#card.small .digits { font-size:42px; }
+#card.small .digits.short { font-size:31px; }
+#card.small .date { font-size:13px; }
+#card.small .number { padding:2px 0; }
+#card.small .place { padding:3px; }
+#card.small .heading {font-size:14px;}
+#card .option, #controls .option {padding:8px 4px; background:#1f334c; font-size:12px; font-weight:600; }
+#card .option:hover, #controls .option:hover {background:#314b63;}
+#controls switch { background:#2d415c; border:0; }
+#controls switch slider { background:#eff9ff; border:0; }
+#controls switch:checked {background:#197c74;}
+#controls separator {background:#304659;}
+#shape-picker {background:#162741; color:#f0f7ff; border:1px solid #3c5976;}
+#shape-picker .option {background:#233b56; color:#d5e7f7; border-radius:7px; padding:7px 12px;}
+#shape-picker .option.active {background:#76e3ce; color:#0a2b37;}
+#controls button.form {color:#b8d5ea; background:#1b324c; padding:4px 8px; min-width:78px; font-size:12px;}
+#controls button.form:hover {background:#294b67;}
+#controls button:disabled {opacity:.55;}
+#card.tile {border-radius:21px;}
+#card.strip {border-radius:28px;}
+#card.tile.clock {background-size:120px 106px,100% 100%; background-position:center 7px,center;}
+#card.tile.clock.small, #card.tile.clock.mini {background-size:92px 84px,100% 100%; background-position:center 1px,center;}
+#card.tile .digits {font-size:42px;}
+#card.tile .digits.short {font-size:28px;}
+#card.tile .date {font-size:13px;}
+#card.tile .number {padding:0; font-size:12px;}
+#card.tile .number.outside {opacity:.36;}
+#card.tile .muted {font-size:11px;}
+#card.tile .heading {font-size:13px;}
+#card.tile .glyph {padding:2px;}
+#card.tile progressbar trough {min-height:10px; min-width:56px;}
+#card.tile .warm {font-size:11px;}
+#card.tile.mini .heading {font-size:12px;}
+#card.tile.small .heading {font-size:12px;}
+#card.strip.clock {background-size:74px 68px,100% 100%; background-position:right center,center;}
+#card.strip .digits {font-size:32px;}
+#card.strip .digits.short {font-size:22px;}
+#card.strip .date {font-size:13px;}
+#card.strip .glyph {padding:3px;}
+#card.strip .number {padding:2px 0;}
+#card.strip .place {padding:3px;}
+#card.strip progressbar trough {min-width:44px;}
+#card.strip .warm, #card.strip .value {font-size:12px;}
+#card.mini .heading {font-size:13px;}
+#card.mini .number {font-size:12px;}
+#card.mini .digits {font-size:40px;}
+#card.mini .digits.short {font-size:28px;}
+#card.mini.tile .digits {font-size:34px;}
+#card.mini.tile .digits.short {font-size:23px;}
+#card.mini.tile .number {font-size:11px;}
+#card.mini.strip .digits {font-size:25px;}
+#card.mini.strip .digits.short {font-size:19px;}
+#card.mini .date {font-size:12px;}
+#card.large.wide .digits {font-size:64px;}
+#card.large.wide .digits.short {font-size:42px;}
+#card.large.small.wide .digits {font-size:49px;}
+#card.large.small.wide .digits.short {font-size:35px;}
+#card.large.tile .digits {font-size:48px;}
+#card.large.tile .digits.short {font-size:31px;}
+#card.large.strip .digits {font-size:35px;}
+#card.large.strip .digits.short {font-size:25px;}
+#card.large .number {font-size:15px;}
+#card.large .value {font-size:15px;}
+#card.large .heading {font-size:16px;}

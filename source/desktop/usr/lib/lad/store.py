@@ -28,9 +28,9 @@ def performance(pkg, arch, model):
     if pkg == "supertux":
         return t("Тяжело, но идёт · сильные тормоза","Playable with heavy lag","可运行，但明显卡顿")
     if pkg == "freedoom":
-        return t("Тяжело, но идёт · Phase 1, около 3 FPS в Full HD. Попробуйте 640×480.",
-                 "Runs slowly · Phase 1, about 3 FPS at 1080p. Try 640×480.",
-                 "运行缓慢 · 第一章在 1080p 下约 3 FPS，建议 640×480。")
+        return t("Тяжело, но идёт · Phase 1, около 3 FPS в Full HD. Откройте Freedoom · OPPC H3 и выберите быстрый режим 800×600.",
+                 "Runs slowly · Phase 1, about 3 FPS at 1080p. Try 800×600 Fast in Freedoom · OPPC H3.",
+                 "运行缓慢 · 第一章在 1080p 下约 3 FPS，请在 Freedoom · OPPC H3 选择 800×600 快速模式。")
     return ""
 
 def mindustry_status(arch):

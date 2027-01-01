@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="43" height="43" viewBox="0 0 43 43">
+<g transform="translate(0 0)"><rect rx="5" width="20" height="20" fill="#ff965c"/><path stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M5 10h6M8 7v6m6-4h.3m1 3h.3"/></g>
+<g transform="translate(23 0)"><rect rx="5" width="20" height="20" fill="#617edf"/><path stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M5 6h10l2 8-4-2H7l-4 2z"/></g>
+<g transform="translate(0 23)"><rect rx="5" width="20" height="20" fill="#41c39b"/><path stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M5 10l5-6 5 6-5 6z"/></g>
+<g transform="translate(23 23)"><rect rx="5" width="20" height="20" fill="#bc78ee"/><path stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M5 5h10v4a5 5 0 0 1-10 0zM10 14v2m-3 0h6"/></g>
+</svg>

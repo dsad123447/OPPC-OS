@@ -2,6 +2,7 @@
 import os
 import runpy
 import sys
+import tempfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -38,9 +39,39 @@ def check(args, answers=(), *, expected=None, status=None, files=True):
 
 engine = "/usr/games/dsda-doom"
 tools = {"dsda-doom": engine}
+def board(path):
+    if path.as_posix()=="/proc/device-tree/compatible":
+        return b"xunlong,orangepi-pc\0allwinner,sun8i-h3\0"
+    return read_bytes(path)
+
+read_bytes=Path.read_bytes
+with tempfile.TemporaryDirectory() as user, patch.dict(os.environ, {"HOME":user,"XDG_CONFIG_HOME":user,"XDG_DATA_HOME":user}), patch.object(Path,"read_bytes",board):
+    old=Path(user)/"dsda-doom/dsda-doom.cfg"
+    old.parent.mkdir()
+    original=b"render_screen_multiply 1\nmouse_sensitivity_horiz 19\n"
+    old.write_bytes(original)
+    profile=Path(user)/"oppc/dsda-2x.cfg"
+    args=[engine,"-iwad",str(Path("/usr/share/games/doom/freedoom1.wad"))]
+    os.environ["SDL_RENDER_DRIVER"]="old"
+    os.environ["SDL_FRAMEBUFFER_ACCELERATION"]="1"
+    check(["freedoom"],["1","original"],expected=args+["-geom","800x600w"])
+    check(["freedoom"],["1",None],status=0)
+    assert os.environ["SDL_RENDER_DRIVER"]=="old" and not profile.exists()
+    direct=args+["-vidmode","Software","-geom"]
+    for size in ("800x600","640x480","480x360"):
+        check(["freedoom"],["1",size],expected=direct+[size+"w"])
+        assert os.environ["SDL_RENDER_DRIVER"]=="software"
+        assert os.environ["SDL_FRAMEBUFFER_ACCELERATION"]=="0"
+    for value in (19,13):
+        check(["freedoom"],["1","2x"],expected=direct+["400x300w","-config",str(profile)])
+        assert profile.read_bytes()==f"mouse_sensitivity_horiz {value}\nrender_screen_multiply 2\n".encode()
+        profile.write_bytes(b"mouse_sensitivity_horiz 13\nrender_screen_multiply 3\n")
+        assert old.read_bytes()==original
+
 for phase, mode in (("1", "640x480"), ("2", "480x360"), ("2", "800x600")):
     wad = Path("/usr/share/games/doom") / f"freedoom{phase}.wad"
-    dialogs = check(["freedoom"], [phase, mode], expected=[engine, "-iwad", str(wad), "-geom", mode+"w"])
+    with patch.object(Path,"read_bytes",return_value=b"unrelated"):
+        dialogs = check(["freedoom"], [phase, mode], expected=[engine, "-iwad", str(wad), "-geom", mode+"w"])
     assert dialogs[1][-6:] == ["TRUE", "640x480", "FALSE", "480x360", "FALSE", "800x600"]
 check(["dsda-doom"], ["My Game.WAD", "640x480"], expected=[engine, "-iwad", "My Game.WAD", "-geom", "640x480w"])
 for answers in ([None], ["3"], ["1", None], ["1", "1920x1080"]):

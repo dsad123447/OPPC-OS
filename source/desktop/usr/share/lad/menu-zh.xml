@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <openbox_menu xmlns="http://openbox.org/3.4/menu">
  <menu id="root-menu" label="OPPC OS">
-  <item label="开始"><action name="Execute"><command>lad-start</command></action></item>
+  <item label="开始"><action name="Execute"><command>oppc-start</command></action></item>
   <item label="此电脑"><action name="Execute"><command>oppc-home</command></action></item>
   <item label="文件"><action name="Execute"><command>oppc-home --home</command></action></item>
   <item label="终端"><action name="Execute"><command>oppc-terminal</command></action></item>

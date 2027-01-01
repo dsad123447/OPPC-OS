@@ -1,6 +1,6 @@
 <p align="center"><img src="oppc.svg" width="76" alt="OPPC"></p>
 
-# OPPC OS 0.3.2 Dev 1
+# OPPC OS 0.3.2 Dev 5
 
 **Orange Pi PC v1.3 · Allwinner H3 · armhf** · Debian 13 / Armbian · Openbox · GTK 3 · Python · Rust
 
@@ -8,9 +8,21 @@
 
 **[Windows x64][win] · [Linux][linux] · [macOS][mac]** · [Контрольные суммы · Checksums · 校验和][sums]
 
+### Meridian · Dev 5
+
+**RU** Перемещайте виджеты и меняйте их форму. В меню откройте **Freedoom · OPPC H3**. Начните с «800×600 · Прямой вывод». Если игра тормозит, выберите «Быстрый режим». Картинка станет менее детальной, размер окна сохранится. [Что проверяли](platforms/DEV5-QA.md).
+
+**EN** Move and reshape desktop widgets. Open **Freedoom · OPPC H3** and select 800×600 Direct. Fast mode doubles a 400×300 frame to the same window size. [Test results](platforms/DEV5-QA.md).
+
+**中文** 可移动桌面小组件并调整形状。打开 **Freedoom · OPPC H3** 选择 800×600 直接输出。快速模式将 400×300 放大两倍，窗口大小不变。[测试结果](platforms/DEV5-QA.md)。
+
+**PC x64 · ISO** · [VM512 r2 · Internet](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev5-orangepi/OPPC-v0.3.2-Dev5-x64-VM512-r2.iso) · [Offline · 2 GiB RAM](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev5-orangepi/OPPC-v0.3.2-Dev5-x64-offline.iso) · [SHA-256](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev5-orangepi/OPPC-v0.3.2-Dev5-x64-SHA256SUMS.txt) · [Build](platforms/easy/README.md)
+
+Для ПК с x86-64. Перед разметкой диска сделайте резервную копию. · PC installers can erase the selected disk. Back up your files. · 仅适用于 x86-64 电脑，安装前请备份数据。
+
 ### Обновление с 0.3.0 Alpha 6 · Update from Alpha 6 · 从 Alpha 6 升级
 
-**RU** Откройте **Параметры → Обновления**. Включите **«Включать предварительные выпуски»** и нажмите **«Проверить обновления на GitHub» → «Скачать и установить»**. Перезагрузите плату. С 0.3.0 Alpha 6 можно сразу перейти на 0.3.2 Dev 1, сохранив карту и ядро.
+**RU** Откройте **Параметры → Обновления**. Включите **«Включать предварительные выпуски»** и нажмите **«Проверить обновления на GitHub» → «Скачать и установить»**. Перезагрузите плату. С 0.3.0 Alpha 6 можно сразу перейти на 0.3.2 Dev 5, сохранив карту и ядро.
 
 **EN** Open **Settings → Updates**, enable **Include prereleases**, then select **Check GitHub for updates → Download and install**. Restart the board. Upgrade directly from Alpha 6 without reflashing the card or replacing the kernel.
 
@@ -23,12 +35,12 @@
 
 Медиана времени ЦП в Debian amd64 под QEMU. Проверка на плате ещё предстоит. · Median CPU time in QEMU, hardware tests pending. · QEMU 中的 CPU 时间中位数，实机测试尚未完成。
 
-[Отчёт · Test results · 测试报告](platforms/DEV032-QA.md) · [Исходники рабочего стола · Desktop source · 桌面源码](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-Source.zip) · [План · Roadmap · 开发计划](ROADMAP.md)
+[Отчёт · Test results · 测试报告](platforms/DEV032-QA.md) · [Исходники рабочего стола · Desktop source · 桌面源码](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev5-orangepi/OPPC-v0.3.2-Dev5-Source.zip) · [План · Roadmap · 开发计划](ROADMAP.md)
 
-[deb]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-armhf.deb
-[manifest]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-armhf.json
-[release]: https://github.com/dsad123447/OPPC-OS/releases/tag/v0.3.2-dev1-orangepi
-[sha]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/SHA256-OrangePi.txt
+[deb]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev5-orangepi/OPPC-v0.3.2-Dev5-armhf.deb
+[manifest]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev5-orangepi/OPPC-armhf.json
+[release]: https://github.com/dsad123447/OPPC-OS/releases/tag/v0.3.2-dev5-orangepi
+[sha]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev5-orangepi/SHA256-OrangePi.txt
 
 **[Telegram · @oppc_os](https://t.me/oppc_os)** — новости, обои и эксперименты · News, wallpapers and experiments · 动态、壁纸与实验
 
@@ -40,7 +52,7 @@
 
 ## Чистая установка · First install · 全新安装
 
-**0.3.2 Dev 1** · Полные установщики для новой карты · Full SD card installers · 完整安装程序
+**0.3.2 Dev 5** · Полные установщики для новой карты · Full SD card installers · 完整安装程序
 
 Запись сотрёт выбранную карту. Сохраните резервную копию. Для обновления уже установленной Alpha 6 используйте Центр обновлений выше.
 
@@ -54,14 +66,14 @@ Writing an image erases the selected card. Back it up first. On Alpha 6, use Upd
 
 Все три установщика создают карту для Orange Pi PC. Для Linux и macOS полностью распакуйте ZIP и запустите скрипт в терминале. / All three installers write an Orange Pi PC card. Extract the entire ZIP before running the script. / 三个平台的安装程序均用于制作 Orange Pi PC 启动卡，请完整解压 ZIP 后在终端中运行脚本。
 
-[win]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-OrangePi-PC.exe
-[linux]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-Linux.zip
-[mac]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-macOS.zip
-[sums]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-SHA256SUMS.txt
+[win]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev5-orangepi/OPPC-v0.3.2-Dev5-OrangePi-PC.exe
+[linux]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev5-orangepi/OPPC-v0.3.2-Dev5-Linux.zip
+[mac]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev5-orangepi/OPPC-v0.3.2-Dev5-macOS.zip
+[sums]: https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev5-orangepi/OPPC-v0.3.2-Dev5-SHA256SUMS.txt
 
-[Windows · USB.exe](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev1-orangepi/OPPC-v0.3.2-Dev1-USB.exe) · Перенести DEB и подпись на флешку без записи образа · Export the DEB and signature to a USB drive · 将 DEB 和签名复制到 U 盘
+[Windows · USB.exe](https://github.com/dsad123447/OPPC-OS/releases/download/v0.3.2-dev5-orangepi/OPPC-v0.3.2-Dev5-USB.exe) · Перенести DEB и подпись на флешку без записи образа · Export the DEB and signature to a USB drive · 将 DEB 和签名复制到 U 盘
 
-[SHA-256][sums] · [Список пакетов · Package inventory · 软件包清单](OPPC-v0.3.2-Dev1-Packages.csv)
+[SHA-256][sums] · [Список пакетов · Package inventory · 软件包清单](OPPC-v0.3.2-Dev5-Packages.csv)
 
 <details>
 <summary>Архив 0.3.0 · Earlier releases · 历史版本</summary>
@@ -168,13 +180,13 @@ During setup press **F2** to test both mouse buttons, **F5** to center the point
 ## Проверка · Verify · 校验
 
 ~~~sh
-sha256sum OPPC-v0.3.2-Dev1-armhf.deb
+sha256sum OPPC-v0.3.2-Dev5-armhf.deb
 dpkg-query -W lad-desktop
 ~~~
 
-[SHA256-OrangePi.txt][sha] · **lad-desktop `2.6-8~dev1`** · OPPC OS 0.3.2 Dev 1
+[SHA256-OrangePi.txt][sha] · **lad-desktop `2.6-8~dev5.1`** · OPPC OS 0.3.2 Dev 5
 
-The signed manifest binds the version, release tag, architecture, package size and SHA-256. All three full installers include OPPC OS 0.3.2 Dev 1. Compare your installer with the [SHA-256 list][sums] using `Get-FileHash` on Windows, `sha256sum` on Linux or `shasum -a 256` on macOS. The manifest authenticates the DEB only. [Image provenance and third-party components](COMPONENTS.md).
+The signed manifest binds the version, release tag, architecture, package size and SHA-256. All three full installers include OPPC OS 0.3.2 Dev 5. Compare your installer with the [SHA-256 list][sums] using `Get-FileHash` on Windows, `sha256sum` on Linux or `shasum -a 256` on macOS. The manifest authenticates the DEB only. [Image provenance and third-party components](COMPONENTS.md).
 
 ## Благодарности · Acknowledgements · 致谢
 

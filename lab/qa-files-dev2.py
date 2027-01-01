@@ -27,7 +27,7 @@ w.query="plan"
 w.folded_names=["plan","other"]
 w.search=Entry(w.query)
 w.filtered,w.count,w.reload=Mock(),Mock(),Mock()
-w.tree,w.grid=Mock(),Mock()
+w.tree,w.grid,w.model=Mock(),Mock(),Mock()
 w.icons=False
 w.get_focus=lambda:w.address
 escape=SimpleNamespace(keyval="Escape",state=0)

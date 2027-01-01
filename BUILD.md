@@ -1,6 +1,6 @@
-# OPPC OS 0.3.2 Dev 1
+# OPPC OS 0.3.2 Dev 5
 
-Use the [desktop build instructions](platforms/README.md) for the armhf update and portable DEBs. The Orange Pi desktop package uses the verified 0.3.0 Alpha 6 package as a build input. The [test report](platforms/DEV032-QA.md) covers the desktop update and the separate H3 kernel experiment.
+Use the [desktop build instructions](platforms/README.md) for the armhf update and portable DEBs. The Orange Pi desktop package uses the signed 0.3.2 Dev 1 armhf package as a build input. The [test report](platforms/DEV5-QA.md) covers the desktop update, game profiles and PC installers.
 
 ## Publishing Orange Pi releases
 
@@ -23,20 +23,20 @@ Every preview and stable release ships **one signed update and a matching full i
 Anonymous verification of the latest signed preview, using a local copy of the complete set in `Installers`. Omit `-InstallerDirectory` for update-only verification.
 
 ```powershell
-./sd-installer/PublishArmhf.ps1 -Package ./Installers/OPPC-v0.3.2-Dev1-armhf.deb -Tag v0.3.2-dev1-orangepi -Channel preview -InstallerDirectory ./Installers
+./sd-installer/PublishArmhf.ps1 -Package ./Installers/OPPC-v0.3.2-Dev5-armhf.deb -Tag v0.3.2-dev5-orangepi -Channel preview -InstallerDirectory ./Installers
 ```
 
 Check for `OPPC_UPDATE_OK`. If GitHub takes time to refresh the public feed, rerun the verification command without `-PublishDraft`. Test with the previous updater in a disposable Debian environment. Supply the previous package's extracted root, the downloaded DEB and manifest, and a snapshot of the public releases list from the same API as Update Center.
 
 ```sh
-OPPC_TEST_FROM='2.6-6~alpha6' LANGUAGE=ru HOME=$(mktemp -d) xvfb-run -a -s '-screen 0 800x480x24' dbus-run-session -- python3 -B lab/github-test.py old-root OPPC-v0.3.2-Dev1-armhf.deb OPPC-armhf.json releases.json
+OPPC_TEST_FROM='2.6-6~alpha6' LANGUAGE=ru HOME=$(mktemp -d) xvfb-run -a -s '-screen 0 800x480x24' dbus-run-session -- python3 -B lab/github-test.py old-root OPPC-v0.3.2-Dev5-armhf.deb OPPC-armhf.json releases.json
 ```
 
-## Full SD installers · 0.3.2 Dev 1
+## Full SD installers · 0.3.2 Dev 5
 
-Use a disposable copy of the clean 5 GiB 0.3.0 Alpha 3 image. It contains Debian VTE and the Armbian 6.18.64 kernel. Confirm the original digest against [the Alpha 3 pins](https://github.com/dsad123447/OPPC-OS/blob/v0.3.0-alpha3/sd-installer/Image.cs). Use Debian with an isolated armhf chroot and QEMU user-mode support. Validate the signed package with the installed updater, install it with `dpkg -i`, process pending triggers and check `dpkg --audit`. Verify the DEB contents, [package inventory](OPPC-v0.3.2-Dev1-Packages.csv), empty first-login state, welcome and LightDM units, GTK and VTE imports. Preserve the bootloader, kernel and partition layout.
+Use a disposable copy of the clean 5 GiB 0.3.0 Alpha 3 image. It contains Debian VTE and the Armbian 6.18.64 kernel. Confirm the original digest against [the Alpha 3 pins](https://github.com/dsad123447/OPPC-OS/blob/v0.3.0-alpha3/sd-installer/Image.cs). Use Debian with an isolated armhf chroot and QEMU user-mode support. Validate the signed package with the installed updater, install it with `dpkg -i`, process pending triggers and check `dpkg --audit`. For fresh images include the separate first-boot helper built with `bash platforms/oppc-card/build.sh oppc-card-grow.deb`. Verify the DEB contents, [package inventory](OPPC-v0.3.2-Dev5-Packages.csv), empty first-login state, welcome and LightDM units, GTK and VTE imports. Preserve the bootloader, kernel and partition layout.
 
-Clear build logs and temporary files inside the image. Unmount it, check the filesystem, zero unused blocks and check it again. Compress using gzip and verify both hashes. Images rebuilt at other times can differ at byte level, so record new hashes after reviewing the image. See [components](COMPONENTS.md) and [QA](platforms/DEV032-QA.md).
+Clear build logs and temporary files inside the image. Unmount it, check the filesystem, zero unused blocks and check it again. Compress using gzip and verify both hashes. Images rebuilt at other times can differ at byte level, so record new hashes after reviewing the image. See [components](COMPONENTS.md) and [QA](platforms/DEV5-QA.md).
 
 ## Historical base · 0.3.0 Alpha 3
 

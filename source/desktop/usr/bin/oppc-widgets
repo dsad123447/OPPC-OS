@@ -1,0 +1,11 @@
+#!/bin/sh
+# A profile with all desktop cards disabled needs no resident GTK process.
+if [ "${1:-}" = --desktop ]; then
+    config=${XDG_CONFIG_HOME:-$HOME/.config}/lad/widgets.json
+    if [ -f "$config" ] && grep -q '"cards":\[\]' "$config"; then exit 0; fi
+    export OPPC_WIDGETS_DESKTOP=1
+elif [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v gdbus >/dev/null 2>&1; then
+    gdbus call --session --dest org.oppc.Widgets --object-path /org/oppc/Widgets \
+      --method org.freedesktop.Application.Activate '{}' >/dev/null 2>&1 && exit 0
+fi
+exec /usr/lib/lad/widgets

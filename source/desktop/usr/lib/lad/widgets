@@ -1,0 +1,681 @@
+#!/usr/bin/python3
+"""Meridian desktop widgets. One session, four optional, independent windows."""
+from datetime import datetime, timedelta
+from pathlib import Path
+import json
+import os
+import subprocess
+import sys
+import time
+
+import gi
+gi.require_version("Gtk","3.0")
+gi.require_version("Gdk","3.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
+from desktop_tools import STATE, SHARE, cpu_ticks, cpu_percent, memory, temperatures, save, panel_layout
+from oppc_i18n import t
+
+CONFIG=STATE/"widgets.json"
+SHAPES={"wide":t("Карточка","Card","卡片"),"tile":t("Квадрат","Square","方形"),
+        "strip":t("Полоса","Strip","横条")}
+SIZES=(85,100,115)
+NAMES={
+    "clock": t("Часы и дата","Time and date","时钟与日期"),
+    "week": t("Календарь","Calendar","日历"),
+    "system": t("Нагрузка","System monitor","系统监视"),
+    "folders": t("Быстрые папки","Quick folders","常用文件夹"),
+}
+SETS=[
+    (t("Минимум","Minimal","极简"),["clock"]),
+    (t("Рабочий","Work","工作"),["clock","week","folders"]),
+    (t("Мониторинг","Monitor","监视"),["clock","system"]),
+]
+THEMES={"sea":t("Океан","Ocean","海洋"),"iris":t("Ирис","Iris","鸢尾"),"frost":t("Свет","Light","浅色")}
+DAYS=t("Пн Вт Ср Чт Пт Сб Вс","Mo Tu We Th Fr Sa Su","一 二 三 四 五 六 日").split()
+FULL=t("Понедельник Вторник Среда Четверг Пятница Суббота Воскресенье",
+       "Monday Tuesday Wednesday Thursday Friday Saturday Sunday","星期一 星期二 星期三 星期四 星期五 星期六 星期日").split()
+MONTHS=t("Январь Февраль Март Апрель Май Июнь Июль Август Сентябрь Октябрь Ноябрь Декабрь",
+         "January February March April May June July August September October November December","1月 2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月").split()
+GENITIVE="января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split()
+
+def read_options():
+    try:
+        data=json.loads(CONFIG.read_text("utf8"))
+        if not isinstance(data,dict):data={}
+    except (OSError,ValueError):
+        data={}
+    cards=data.get("cards")
+    theme=data.get("theme")
+    shapes=data.get("shapes")
+    sizes=data.get("sizes")
+    positions=data.get("positions")
+    positions={k:p for k,p in positions.items()
+               if k in NAMES and isinstance(p,list) and len(p)==2 and
+               all(type(v) in (float,int) and 0<=v<=1 for v in p)} if isinstance(positions,dict) else {}
+    return {"cards":[key for key in NAMES if key in cards] if isinstance(cards,list) else SETS[1][1].copy(),
+            "positions":positions,
+            "shapes":{k:v for k,v in shapes.items() if k in NAMES and isinstance(v,str) and v in SHAPES} if isinstance(shapes,dict) else {},
+            "sizes":{k:v for k,v in sizes.items() if k in NAMES and type(v) is int and v in SIZES} if isinstance(sizes,dict) else {},
+            "theme":theme if isinstance(theme,str) and theme in THEMES else "sea",
+            "right":data.get("right") is True,"ampm":data.get("ampm") is True}
+
+def label(text="",style="",align=0):
+    w=Gtk.Label(label=text,xalign=align)
+    if style:w.get_style_context().add_class(style)
+    return w
+
+def button(text,action,style=""):
+    w=Gtk.Button(label=text,relief=Gtk.ReliefStyle.NONE)
+    if style:w.get_style_context().add_class(style)
+    w.connect("clicked",lambda *_:action())
+    return w
+
+def icon_button(icon,tip,action):
+    w=button(None,action,"glyph")
+    w.set_image(Gtk.Image.new_from_icon_name(icon,Gtk.IconSize.BUTTON))
+    w.set_tooltip_text(tip)
+    w.get_accessible().set_name(tip)
+    return w
+
+def open_app(*args):
+    try:subprocess.Popen(args,start_new_session=True)
+    except OSError as exc:print(exc,file=sys.stderr)
+
+def vertical(gap=0):
+    return Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=gap)
+
+def round_edges(window,allocation):
+    # Clip just the corners using the X Shape extension. No compositor or
+    # per-frame blending. Other display servers keep rectangular windows.
+    if not window.get_realized():
+        if not getattr(window,"hooked",False):
+            window.hooked=True
+            window.connect("realize",lambda w:round_edges(w,w.get_allocation()))
+        return
+    gdk=window.get_window()
+    if not hasattr(gdk,"get_xid"):return
+    scale=window.get_scale_factor()
+    width,height=allocation.width*scale,allocation.height*scale
+    if min(width,height)<40 or getattr(window,"clipped",None)==(width,height):return
+    window.clipped=width,height
+    import ctypes as c
+    try:
+        x=c.CDLL("libX11.so.6")
+        shape=c.CDLL("libXext.so.6").XShapeCombineRectangles
+    except (OSError,AttributeError):return
+    x.XOpenDisplay.argtypes=[c.c_char_p]
+    x.XOpenDisplay.restype=c.c_void_p
+    x.XCloseDisplay.argtypes=[c.c_void_p]
+    shape.argtypes=[c.c_void_p,c.c_ulong,c.c_int,c.c_int,c.c_int,c.c_void_p,c.c_int,c.c_int,c.c_int]
+    shape.restype=None
+    Gdk.Display.get_default().sync()
+    display=x.XOpenDisplay(None)
+    if not display:return
+    try:
+        corners={"tile":21,"strip":27}
+        radius=min(corners.get(getattr(window,"shape_name",None),14)*scale,width//2,height//2)
+        strips=[(0,radius,width,height-2*radius)]
+        for y in range(radius):
+            d=round(radius-(radius**2-(radius-y-.5)**2)**.5)
+            strips.extend([(d,y,width-2*d,1),(d,height-1-y,width-2*d,1)])
+        region=(c.c_short*(len(strips)*4))(*(v for row in strips for v in row))
+        shape(display,gdk.get_xid(),0,0,0,region,len(strips),0,0)
+    finally:x.XCloseDisplay(display)
+
+
+class Widgets(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="org.oppc.Widgets")
+        self.options=read_options()
+        self.windows={}
+        self.controls=None
+        self.clock_job=self.load_job=self.layout_job=0
+        self.loaded=False
+        self.week_offset=0
+        self.day=None
+        self.monitor=None
+        self.menu=None
+        self.shell_id=0
+        self.modules={}
+
+    def share_display(self):
+        # A fixed, argument-free API. No caller-supplied paths, code or commands.
+        bus=self.get_dbus_connection()
+        if not bus:return
+        info=Gio.DBusNodeInfo.new_for_xml("""<node>
+          <interface name="org.oppc.Shell1">
+            <method name="Start"/><method name="Files"/><method name="Settings"/>
+          </interface></node>""")
+        self.shell_id=bus.register_object("/org/oppc/Shell1",info.interfaces[0],self.request,None,None)
+
+    def request(self,bus,sender,path,iface,method,args,invocation):
+        if not self.windows:
+            invocation.return_dbus_error("org.oppc.Inactive","Widgets disabled")
+            return
+        try:
+            self.open_window(method)
+        except Exception as exc:
+            import traceback
+            traceback.print_exc()
+            invocation.return_dbus_error("org.oppc.OpenFailed",str(exc))
+        else:
+            invocation.return_value(None)
+
+    def open_window(self,method,folder=None):
+        if method not in self.modules:
+            import runpy
+            target={"Files":"oppc-home","Settings":"lad-settings","Start":"lad-start"}[method]
+            self.modules[method]=runpy.run_path("/usr/bin/"+target,run_name="oppc_"+method)
+        module=self.modules[method]
+        if method=="Start":
+            if self.menu is None:self.menu=module["Menu"](self)
+            self.menu.toggle()
+        elif method=="Files":
+            module["Explorer"](folder or module["PC"],app=self)
+        elif method=="Settings":
+            module["Settings"](0).show(self)
+
+    def do_activate(self):
+        if not self.loaded:
+            self.loaded=True
+            provider=Gtk.CssProvider()
+            provider.load_from_path(str(SHARE/"widgets.css"))
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),provider,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            Gtk.Settings.get_default().set_property("gtk-enable-animations",False)
+            self.render()
+            self.share_display()
+            Gdk.Screen.get_default().connect("monitors-changed",self.queue_layout)
+            if os.environ.pop("OPPC_WIDGETS_DESKTOP",None)=="1":return
+        if self.controls:
+            self.controls.destroy()
+        else:
+            self.configure()
+
+    def queue_layout(self,*_):
+        if self.layout_job:GLib.source_remove(self.layout_job)
+        self.layout_job=GLib.timeout_add(200,self.relayout)
+
+    def relayout(self):
+        self.layout_job=0
+        if self.area()!=self.geometry:self.render()
+        return GLib.SOURCE_REMOVE
+
+    def area(self):
+        display=Gdk.Display.get_default()
+        monitor=display.get_primary_monitor() or display.get_monitor(0)
+        if monitor!=self.monitor:
+            if self.monitor is not None:self.monitor.disconnect(self.signal)
+            self.monitor=monitor
+            self.signal=monitor.connect("notify::workarea",self.queue_layout)
+        rect=monitor.get_geometry()
+        a=monitor.get_workarea()
+        left=panel_layout()=="meridian"
+        x=max(a.x,rect.x+(64 if left else 0))
+        bottom=min(a.y+a.height,rect.y+rect.height-(0 if left else 59))
+        return x,a.y,a.width-(x-a.x),bottom-a.y
+
+    def render(self):
+        self.drag=None
+        for job in (self.clock_job,self.load_job):
+            if job:GLib.source_remove(job)
+        self.clock_job=self.load_job=0
+        self.day=None
+        self.geometry=self.area()
+        left,top,width,height=self.geometry
+        self.compact=height<580
+        cards=self.options["cards"]
+        previous=self.windows
+        self.windows={}
+        for key in cards:
+            w=Gtk.ApplicationWindow(application=self,title="OPPC · "+NAMES[key])
+            w.set_decorated(False)
+            w.set_resizable(False)
+            w.set_focus_on_map(False)
+            w.set_accept_focus(False)
+            w.set_skip_taskbar_hint(True)
+            w.set_skip_pager_hint(True)
+            w.set_type_hint(Gdk.WindowTypeHint.DOCK)
+            w.set_keep_below(True)
+            w.stick()
+            w.set_name("card")
+            ctx=w.get_style_context()
+            for cls in [key,self.options["theme"]]:ctx.add_class(cls)
+            if self.compact:ctx.add_class("small")
+            form=w.shape_name=self.options["shapes"].get(key,"wide")
+            size=self.options["sizes"].get(key,100)
+            ctx.add_class(form)
+            if size!=100:ctx.add_class("mini" if size<100 else "large")
+            base=(172 if self.compact else 206) if form=="tile" else (300 if self.compact else 324)
+            unit=min(round(base*size/100),max(200,width-24))
+            w.set_size_request(unit,unit if form=="tile" else -1)
+            self.padding=round((9 if self.compact or form=="strip" else 15)*size/100)
+            if form=="tile" and key=="week":self.padding=6 if unit<180 else 9
+            area=Gtk.EventBox()
+            area.set_visible_window(False)
+            area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK|Gdk.EventMask.BUTTON_RELEASE_MASK|
+                            Gdk.EventMask.BUTTON1_MOTION_MASK)
+            area.connect("button-press-event",self.press_card,key)
+            area.connect("motion-notify-event",self.move_card,key)
+            area.connect("button-release-event",self.release_card,key)
+            area.add(getattr(self,"make_"+key)(form,size))
+            w.add(area)
+            w.connect("button-press-event",self.context)
+            w.connect("delete-event",lambda *_:True)
+            self.windows[key]=w
+            w.get_child().show_all()
+            w.connect("size-allocate",round_edges)
+        if "clock" in cards or "week" in cards:self.tick()
+        if "system" in cards:
+            self.last_ticks=None
+            self.refresh_load()
+            self.load_job=GLib.timeout_add_seconds(4,self.refresh_load)
+        self.position_cards()
+        for w in previous.values():w.destroy()
+
+    def position_cards(self):
+        left,top,width,height=self.geometry
+        gap=8 if self.compact else 12
+        margin=10 if self.compact else 28
+        placed=[]
+        grid=(len(self.windows)==4 and not self.options["positions"]
+              and all(w.shape_name=="tile" for w in self.windows.values()))
+        # Manually positioned cards have priority over the automatic column.
+        for key in sorted(self.windows,key=lambda k:k not in self.options["positions"]):
+            w=self.windows[key]
+            cw=w.get_preferred_width()[0]
+            ch=w.get_preferred_height()[0]
+            dx,dy=self.travel(cw,ch)
+            reserve=min(dx,self.control_width+24) if self.controls else 0
+            x=min(dx,max(reserve,dx-margin if self.options["right"] else reserve or 134))
+            y=min(dy,margin)
+            if grid and len(placed)>=2:
+                edge=min(p[0] for p in placed[:2])-cw-gap if self.options["right"] else max(p[2] for p in placed[:2])+gap
+                if reserve<=edge<=dx:x=edge
+            pos=self.options["positions"].get(key)
+            if pos:x,y=max(reserve,round(dx*pos[0])),round(dy*pos[1])
+            xs={x,reserve,dx}
+            ys={y,0,dy}
+            for a,b,r,d in placed:
+                xs.update((r+gap,a-cw-gap))
+                ys.update((d+gap,b-ch-gap))
+            spots=((i,j) for i in xs for j in ys if reserve<=i<=dx and 0<=j<=dy
+                   and all(i>=r+gap or i+cw+gap<=a or j>=d+gap or j+ch+gap<=b for a,b,r,d in placed))
+            x,y=min(spots,key=lambda p:(abs(p[0]-x)*2+abs(p[1]-y),p),default=(x,y))
+            placed.append((x,y,x+cw,y+ch))
+            w.move(left+x,top+y)
+            w.show()
+
+    def travel(self,card_width,card_height):
+        return max(0,self.geometry[2]-card_width),max(0,self.geometry[3]-card_height)
+
+    def press_card(self,area,event,key):
+        if event.button!=1:return False
+        w=self.windows[key]
+        x,y=w.get_position()
+        self.drag=(key,event.x_root,event.y_root,x,y,self.travel(*w.get_size()),False)
+        return True
+
+    def move_card(self,area,event,key):
+        if not self.drag or self.drag[0]!=key:return False
+        _,sx,sy,x,y,(dx,dy),moving=self.drag
+        tx,ty=round(event.x_root-sx),round(event.y_root-sy)
+        if not moving and max(abs(tx),abs(ty))<6:return True
+        if not moving:self.drag=(*self.drag[:-1],True)
+        left,top=self.geometry[:2]
+        edge=min(dx,self.control_width+24) if self.controls else 0
+        px=min(dx,max(edge,x-left+tx))
+        py=min(dy,max(0,y-top+ty))
+        self.windows[key].move(left+px,top+py)
+        self.drop_at=[round(px/max(dx,1),6),round(py/max(dy,1),6)]
+        return True
+
+    def release_card(self,area,event,key):
+        if event.button!=1 or not self.drag or self.drag[0]!=key:return False
+        # A quick flick can deliver the release before the last motion event.
+        self.move_card(area,event,key)
+        moving=self.drag[-1]
+        self.drag=None
+        if moving:
+            self.update("positions",{**self.options["positions"],key:self.drop_at})
+        elif key=="clock":
+            open_app("oppc-clock")
+        return True
+
+    def closed(self,*_):
+        self.controls=None
+        self.toggles={}
+        self.form_buttons={}
+        self.set_buttons=self.colors=[]
+        self.position_cards()
+
+    def context(self,widget,event):
+        if event.button!=3:return False
+        if self.controls:self.controls.present()
+        else:self.configure()
+        return True
+
+    def make_clock(self,form,size):
+        wrap=Gtk.Box(spacing=10) if form=="strip" else vertical(2)
+        wrap.set_border_width(self.padding)
+        self.time_label=label("12:00","digits")
+        self.date_label=label(" ","date")
+        if form=="tile":
+            wrap.set_valign(Gtk.Align.END)
+            self.time_label.set_xalign(.5)
+            self.date_label.set_xalign(.5)
+        wrap.pack_start(self.time_label,False,False,0)
+        wrap.pack_start(self.date_label,False,False,0)
+        wrap.set_tooltip_text(t("Нажмите для настройки или перетащите","Click for settings or drag to move","点击设置时间，拖动可移动"))
+        return wrap
+
+    def tick(self):
+        now=datetime.now()
+        if "clock" in self.windows:
+            ampm=self.options["ampm"]
+            text=now.strftime("%I:%M" if ampm else "%H:%M")
+            if ampm:text+=" AM" if now.hour<12 else " PM"
+            self.time_label.set_text(text)
+            if ampm:self.time_label.get_style_context().add_class("short")
+            if self.day!=now.date():
+                d=now.day
+                m=now.month-1
+                if self.windows["clock"].shape_name=="wide":
+                    date=t(f"{FULL[now.weekday()]}, {d} {GENITIVE[m]}",
+                           f"{FULL[now.weekday()]}, {MONTHS[m]} {d}",f"{now.month}月{d}日  {FULL[now.weekday()]}")
+                else:
+                    day=DAYS[now.weekday()]
+                    date=t(f"{day}, {d} {GENITIVE[m][:3]}",f"{day}, {MONTHS[m][:3]} {d}",f"{now.month}月{d}日 {day}")
+                self.date_label.set_text(date)
+        if "week" in self.windows and self.day!=now.date():self.change_week(0)
+        self.day=now.date()
+        self.clock_job=GLib.timeout_add(max(100,int(60030-(time.time()%60)*1000)),self.tick)
+        return GLib.SOURCE_REMOVE
+
+    def make_week(self,form,size):
+        tile=form=="tile"
+        outer=Gtk.Box(spacing=5) if form=="strip" else vertical(3 if self.compact or tile else 8)
+        outer.set_border_width(self.padding)
+        head=Gtk.Box(spacing=3)
+        self.month=button("",lambda:self.change_week(0),"heading")
+        self.month.set_tooltip_text(t("Сегодня","Today","今天"))
+        next_tip=t("Следующий месяц","Next month","下个月") if tile else t("Следующая неделя","Next week","下周")
+        prev_tip=t("Предыдущий месяц","Previous month","上个月") if tile else t("Предыдущая неделя","Previous week","上周")
+        forward=icon_button("go-next-symbolic",next_tip,lambda:self.change_week(1))
+        back=icon_button("go-previous-symbolic",prev_tip,lambda:self.change_week(-1))
+        if form=="strip":
+            outer.pack_start(back,False,False,0)
+            outer.pack_end(forward,False,False,0)
+        else:
+            head.pack_start(self.month,True,tile,0)
+            head.pack_end(forward,False,False,0)
+            head.pack_end(back,False,False,0)
+            outer.add(head)
+        grid=Gtk.Grid(column_homogeneous=True,row_homogeneous=tile,column_spacing=1 if tile else 3,row_spacing=0 if tile else 3)
+        for i,day in enumerate(DAYS):grid.attach(label(day,"muted",.5),i,0,1,1)
+        self.numbers=[]
+        for i in range(42 if tile else 7):
+            number=label("00","number",.5)
+            self.numbers.append(number)
+            grid.attach(number,i%7,1+i//7,1,1)
+        outer.pack_start(grid,True,True,0)
+        return outer
+
+    def change_week(self,shift):
+        self.week_offset=max(-520,min(520,self.week_offset+shift)) if shift else 0
+        today=datetime.now().date()
+        tile=len(self.numbers)==42
+        if tile:
+            n=today.month-1+self.week_offset
+            pivot=today.replace(year=today.year+n//12,month=n%12+1,day=1)
+            start=pivot-timedelta(days=pivot.weekday())
+        else:
+            start=today+timedelta(days=self.week_offset*7-today.weekday())
+            pivot=start+timedelta(days=today.weekday())
+        name=MONTHS[pivot.month-1]
+        self.month.set_label(f"{name[:3] if tile else name}  {pivot.year}")
+        for i,num in enumerate(self.numbers):
+            date=start+timedelta(days=i)
+            num.set_text(str(date.day))
+            num.set_tooltip_text(date.isoformat())
+            ctx=num.get_style_context()
+            for cls,active in (("today",date==today),("outside",tile and date.month!=pivot.month)):
+                if active:ctx.add_class(cls)
+                else:ctx.remove_class(cls)
+
+    def make_system(self,form,size):
+        strip=form=="strip"
+        outer=Gtk.Box(spacing=8) if strip else vertical(4 if self.compact else 8)
+        outer.set_border_width(self.padding)
+        self.temp=label("","warm")
+        if strip:
+            outer.pack_start(icon_button("view-list-symbolic",NAMES["system"],lambda:open_app("oppc-tasks")),False,False,0)
+            outer.pack_end(self.temp,False,False,0)
+        else:
+            head=Gtk.Box()
+            head.add(button(NAMES["system"],lambda:open_app("oppc-tasks"),"heading"))
+            head.pack_end(self.temp,False,False,0)
+            outer.add(head)
+        self.stats=[]
+        for key,text in [("cpu",t("ЦП","CPU","处理器")),("ram",t("ОЗУ","RAM","内存"))]:
+            row=Gtk.Box(spacing=5)
+            caption=label(text,"muted")
+            if form=="wide":caption.set_width_chars(6)
+            row.add(caption)
+            bar=Gtk.ProgressBar(valign=Gtk.Align.CENTER)
+            bar.set_name(key)
+            value=label("…","value",1)
+            value.set_width_chars(5)
+            row.pack_end(value,False,False,0)
+            self.stats.append((bar,value))
+            if form=="wide":
+                row.pack_start(bar,True,True,0)
+                outer.add(row)
+            else:
+                col=vertical(4)
+                col.set_valign(Gtk.Align.CENTER)
+                col.add(row)
+                col.add(bar)
+                outer.pack_start(col,True,True,0)
+        return outer
+
+    def refresh_load(self):
+        try:
+            ticks=cpu_ticks()
+            cpu=cpu_percent(self.last_ticks,ticks) if self.last_ticks is not None else None
+            self.last_ticks=ticks
+            mem=memory()
+            ram=100*(1-mem["MemAvailable"]/mem["MemTotal"])
+            temp=next(temperatures(),None)
+            self.temp.set_text(f"{temp[1]:.0f} °C" if temp else "")
+            for (bar,label_),n in zip(self.stats,(cpu,ram)):
+                if n is None:continue
+                bar.set_fraction(max(0,min(n/100,1)))
+                label_.set_text(f"{n:.0f}%")
+        except (OSError,KeyError,ValueError,ZeroDivisionError):
+            for _,label_ in self.stats:label_.set_text("—")
+        return GLib.SOURCE_CONTINUE
+
+    def make_folders(self,form,size):
+        outer=vertical(2 if self.compact else 5)
+        outer.set_border_width(self.padding)
+        if form!="strip":outer.add(label(NAMES["folders"],"heading"))
+        row=Gtk.Grid(column_homogeneous=True,row_homogeneous=True,column_spacing=5,row_spacing=5)
+        cols=2 if form=="tile" else 4
+        for tag,key,tip in [
+            ("home",None,t("Домой","Home","主文件夹")),
+            ("down","DOWNLOAD",t("Загрузки","Downloads","下载")),
+            ("paper","DOCUMENTS",t("Документы","Documents","文档")),
+            ("photo","PICTURES",t("Изображения","Pictures","图片"))]:
+            folder=GLib.get_user_special_dir(getattr(GLib.UserDirectory,"DIRECTORY_"+key)) if key else None
+            b=button(None,lambda path=folder or str(Path.home()):self.open_window("Files",path),"place")
+            b.set_tooltip_text(tip+" · "+(folder or str(Path.home())))
+            b.get_accessible().set_name(tip)
+            pixels=round((27 if form=="strip" else 32)*size/100)
+            pix=GdkPixbuf.Pixbuf.new_from_file_at_scale(str(SHARE/("place-"+tag+".svg")),pixels,pixels,True)
+            b.set_image(Gtk.Image.new_from_pixbuf(pix))
+            i=len(row.get_children())
+            row.attach(b,i%cols,i//cols,1,1)
+        outer.pack_start(row,True,True,0)
+        return outer
+
+    def choose_form(self,key):
+        pop=Gtk.Popover.new(self.form_buttons[key])
+        pop.set_name("shape-picker")
+        pop.set_position(Gtk.PositionType.RIGHT)
+        box=vertical(6)
+        box.set_border_width(10)
+        box.add(label(NAMES[key],"heading"))
+        def select(form):
+            self.update("shapes",{**self.options["shapes"],key:form})
+            pop.popdown()
+        for form,name in SHAPES.items():
+            item=button(name,lambda f=form:select(f),"option")
+            if form==self.options["shapes"].get(key,"wide"):
+                item.get_style_context().add_class("active")
+            box.add(item)
+        line=Gtk.Box(spacing=8)
+        size=label("","value",.5)
+        def resize(step):
+            i=SIZES.index(self.options["sizes"].get(key,100))
+            if step:
+                i=max(0,min(i+step,len(SIZES)-1))
+                self.update("sizes",{**self.options["sizes"],key:SIZES[i]})
+            size.set_text(str(SIZES[i])+"%")
+            minus.set_sensitive(i>0)
+            plus.set_sensitive(i<len(SIZES)-1)
+        minus=icon_button("list-remove-symbolic",t("Уменьшить","Smaller","缩小"),lambda:resize(-1))
+        plus=icon_button("list-add-symbolic",t("Увеличить","Larger","放大"),lambda:resize(1))
+        line.add(minus)
+        line.pack_start(size,True,True,0)
+        line.add(plus)
+        resize(0)
+        box.add(line)
+        pop.add(box)
+        pop.connect("closed",lambda w:w.destroy())
+        pop.show_all()
+        pop.popup()
+        return pop
+
+    def configure(self):
+        left,top,width,height=self.area()
+        w=self.controls=Gtk.ApplicationWindow(application=self,title=t("Виджеты","Widgets","小组件"))
+        w.set_name("controls")
+        w.set_decorated(False)
+        w.set_skip_taskbar_hint(True)
+        w.set_keep_above(True)
+        w.connect("destroy",self.closed)
+        w.connect("size-allocate",round_edges)
+        w.connect("key-press-event",lambda _,e:w.destroy() if e.keyval==Gdk.KEY_Escape else False)
+        box=vertical(7 if height<550 else 12)
+        box.set_border_width(14)
+        head=Gtk.Box(spacing=10)
+        head.add(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(SHARE/"widgets.svg"),29,29,True)))
+        head.add(label(w.get_title(),"title"))
+        head.pack_end(icon_button("window-close-symbolic",t("Закрыть","Close","关闭"),w.destroy),False,False,0)
+        box.pack_start(head,False,False,0)
+        self.updating=False
+        self.set_buttons=[]
+        def choice_line(choices,callback):
+            row=Gtk.Box(homogeneous=True,spacing=4)
+            for key,caption in choices:
+                b=button(caption,lambda val=key:callback(val),"option")
+                row.add(b)
+            box.pack_start(row,False,False,0)
+            return row.get_children()
+        self.set_buttons=choice_line([(i,p[0]) for i,p in enumerate(SETS)],self.preset)
+        self.toggles={}
+        self.form_buttons={}
+        def toggle(key,title,icon):
+            line=Gtk.Box(spacing=10)
+            line.add(Gtk.Image.new_from_icon_name(icon,Gtk.IconSize.BUTTON))
+            line.add(label(title))
+            switch=Gtk.Switch(valign=Gtk.Align.CENTER)
+            switch.get_accessible().set_name(title)
+            switch.connect("notify::active",self.changed,key)
+            line.pack_end(switch,False,False,0)
+            if key in NAMES:
+                b=button("",lambda:self.choose_form(key),"form")
+                b.set_tooltip_text(t("Форма и размер","Shape and size","形状和大小"))
+                self.form_buttons[key]=b
+                line.pack_end(b,False,False,0)
+            box.pack_start(line,False,False,0)
+            self.toggles[key]=switch
+        for key,icon in zip(NAMES,("preferences-system-time-symbolic","x-office-calendar-symbolic","view-list-symbolic","folder-symbolic")):
+            toggle(key,NAMES[key],icon)
+        box.pack_start(Gtk.Separator(),False,False,0)
+        self.colors=choice_line(THEMES.items(),lambda val:self.update("theme",val))
+        toggle("right",t("Разместить справа","Place on the right","靠右排列"),"go-next-symbolic")
+        toggle("ampm",t("12-часовой формат","12-hour clock","12 小时制"),"alarm-symbolic")
+        self.reset=button(t("Выровнять в колонку","Reset to column","恢复单列排列"),
+                          lambda:self.update("positions",{}),"option")
+        box.pack_start(self.reset,False,False,0)
+        self.notes=label("","muted")
+        box.pack_start(self.notes,False,False,0)
+        self.sync()
+        scroll=Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
+        scroll.add(box)
+        w.add(scroll)
+        box.show_all()
+        panel_width=min(width-16,max(358,box.get_preferred_width()[1]+6))
+        panel_height=min(height-16,box.get_preferred_height()[1]+6)
+        self.control_width=panel_width
+        w.set_default_size(panel_width,panel_height)
+        w.move(left+9,top+9)
+        self.position_cards()
+        w.show_all()
+        w.present()
+
+    def sync(self):
+        self.updating=True
+        for key,switch in self.toggles.items():
+            switch.set_active(key in self.options["cards"] if key in NAMES else self.options[key])
+        for option,selected in [(self.colors,[i==self.options["theme"] for i in THEMES]),
+                                 (self.set_buttons,[s==self.options["cards"] for _,s in SETS])]:
+            for b,active in zip(option,selected):
+                ctx=b.get_style_context()
+                if active:ctx.add_class("active")
+                else:ctx.remove_class("active")
+        self.reset.set_sensitive(bool(self.options["positions"]))
+        for key,b in self.form_buttons.items():
+            name=SHAPES[self.options["shapes"].get(key,"wide")]
+            b.set_label(name+"  ▾")
+            b.set_sensitive(key in self.options["cards"])
+        self.notes.set_text(t("Перетащите виджет  ·  ▾ Форма и размер","Drag to move  ·  ▾ Shape and size","拖动来移动  ·  ▾ 形状和大小"))
+        self.updating=False
+
+    def changed(self,switch,_,key):
+        if self.updating:return
+        if key in NAMES:
+            cards=[k for k in NAMES if self.toggles[k].get_active()]
+            self.update("cards",cards)
+        else:self.update(key,switch.get_active())
+
+    def preset(self,index):
+        self.update("cards",SETS[index][1].copy())
+
+    def update(self,key,value):
+        if self.options[key]==value:return
+        data={**self.options,key:value}
+        if key=="right":
+            data["positions"]={k:[round(1-x,6),y] for k,(x,y) in data["positions"].items()}
+        try:save(CONFIG,json.dumps(data,separators=(",",":"))+"\n")
+        except OSError:
+            self.position_cards()
+            if not self.controls:self.configure()
+            self.sync()
+            self.notes.set_text(t("Не удалось сохранить","Could not save","无法保存设置"))
+            return
+        old=self.options
+        self.options=data
+        if self.controls:self.sync()
+        if key=="theme":
+            for w in self.windows.values():
+                ctx=w.get_style_context()
+                ctx.remove_class(old["theme"])
+                ctx.add_class(value)
+        elif key in ("right","positions"):self.position_cards()
+        else:self.render()
+
+if __name__=="__main__":
+    sys.exit(Widgets().run(sys.argv))

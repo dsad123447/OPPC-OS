@@ -75,11 +75,16 @@ def location(path):
     return {PC:COMPUTER,DISKS:DRIVES,HOME:t("Домой","Home","主文件夹"),"/":t("Система","System","系统")}.get(path,os.path.basename(path) or path)
 
 class Explorer(Gtk.Window):
-    def __init__(self,path=PC):
+    def __init__(self,path=PC,app=None):
         super().__init__(title=TITLE+" · OPPC")
+        self.standalone=app is None
+        if app is not None:self.set_application(app)
+        screen=Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
+        area=screen.get_workarea()
+        narrow=area.width<900
+        self.set_default_size(min(1000,max(320,area.width-22)),min(640,max(240,area.height-48)))
         style(self)
         self.set_icon_name("oppc-home")
-        self.set_default_size(1000,640)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.connect("destroy",self.stop)
         self.connect("key-press-event",self.keys)
@@ -92,8 +97,9 @@ class Explorer(Gtk.Window):
         self.busy=False
         self.clip=None
         self.cards=[]
-        self.devices=Gio.VolumeMonitor.get()
-        self.signals=[self.devices.connect(event,self.hardware) for event in ("mount-added","mount-removed","volume-added","volume-removed")]
+        self.devices=None
+        self.signals=[]
+        self.device_timer=0
         conf=read_config()
         self.hidden=bool(conf.get("hidden"))
         self.icons=bool(conf.get("icons"))
@@ -120,7 +126,7 @@ class Explorer(Gtk.Window):
         self.address.connect("activate",self.enter_path)
         self.address.set_tooltip_text(t("Адрес","Location","地址")+" · Ctrl+L")
         bar.pack_start(self.address,True,True,0)
-        self.search=Gtk.SearchEntry(width_chars=16)
+        self.search=Gtk.SearchEntry(width_chars=11 if narrow else 16)
         self.search.set_placeholder_text(t("Фильтр","Filter","过滤")+" · Ctrl+F")
         self.search.connect("search-changed",lambda *_:self.refilter())
         bar.add(self.search)
@@ -133,7 +139,7 @@ class Explorer(Gtk.Window):
         self.side=named(vertical(2),"places")
         frame=scroll(self.side)
         frame.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
-        frame.set_size_request(190,-1)
+        frame.set_size_request(154 if narrow else 190,-1)
         split.add(frame)
         body=vertical(0)
         split.pack_start(body,True,True,0)
@@ -142,24 +148,7 @@ class Explorer(Gtk.Window):
         self.dash=vertical(10)
         self.dash.set_border_width(16)
         self.content.add_named(scroll(self.dash),"dash")
-        browse=vertical(0)
-        self.content.add_named(browse,"browse")
-        tools=Gtk.Box(spacing=2,margin=5)
-        browse.add(tools)
-        for icon,tip,action in [
-            ("folder-new-symbolic",NEW,self.create),
-            ("edit-cut-symbolic",CUT,lambda:self.copy(True)),
-            ("edit-copy-symbolic",COPY,lambda:self.copy(False)),
-            ("edit-paste-symbolic",PASTE,self.paste),
-            ("edit-delete-symbolic",TRASH,self.trash),
-            ("starred-symbolic",PIN,lambda:self.pin(self.path)),
-            ("view-reveal-symbolic",t("Скрытые файлы","Hidden files","隐藏文件")+" · Ctrl+H",self.toggle_hidden),
-            ("view-grid-symbolic",t("Список или значки","List or icons","列表或图标"),self.toggle_view)]:
-            tools.add(button(icon,tip,action))
-        tools.pack_end(button("open-menu-symbolic",t("Ещё","More","更多"),lambda:self.menu(None)),False,False,0)
-        self.view_stack=Gtk.Stack(homogeneous=False)
-        browse.pack_start(self.view_stack,True,True,0)
-        self.build_views()
+        self.model=None
         self.status=named(label("",90),"foot")
         self.status.set_margin_start(12)
         self.status.set_margin_end(12)
@@ -167,9 +156,22 @@ class Explorer(Gtk.Window):
         self.show_all()
         self.new_tab(path)
         if path not in (PC,DISKS):self.fetch_disks()
+        # Defer the first session bus round-trip until after map and paint.
+        self.device_timer=GLib.timeout_add(200,self.watch_devices)
+
+    def watch_devices(self):
+        self.device_timer=0
+        if not self.dead and self.devices is None:
+            self.devices=Gio.VolumeMonitor.get()
+            self.signals=[self.devices.connect(event,self.hardware) for event in
+                          ("mount-added","mount-removed","volume-added","volume-removed")]
+        return GLib.SOURCE_REMOVE
+
     @property
     def path(self):return self.history.path
     def skin(self):
+        if getattr(Explorer,"skin_ready",False):return
+        Explorer.skin_ready=True
         dark="dark" in os.getenv("GTK_THEME","").lower()
         css=Gtk.CssProvider()
         css.load_from_data(("""
@@ -191,19 +193,26 @@ class Explorer(Gtk.Window):
         #oppc notebook tab:checked {background:SEL;box-shadow:inset 0 -2px ACCENT;}
         #oppc iconview:selected {background:SEL;}
         """.replace("BASE","#091223" if dark else "#eef2f6").replace("SURFACE","#111f38" if dark else "#ffffff")
-        .replace("EDGE","#2b4056" if dark else "#d4dce5").replace("SEL","#214580" if dark else "#cce9f6")
-        .replace("HOVER","#233b50" if dark else "#e0edf7").replace("ACCENT","#85caff" if dark else "#006b78")
+        .replace("EDGE","#2b4056" if dark else "#d4dce5").replace("SEL","#194555" if dark else "#cce9f6")
+        .replace("HOVER","#233b50" if dark else "#e0edf7").replace("ACCENT","#79e1cf" if dark else "#006b78")
         .replace("MUTED","#a6bacd" if dark else "#45586d")).encode())
         Gtk.StyleContext.add_provider_for_screen(self.get_screen(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION+1)
     def stop(self,*_):
         self.dead=True
-        for timer in (self.refresh_timer,self.disk_timer):
+        for timer in (self.refresh_timer,self.disk_timer,self.device_timer):
             if timer:GLib.source_remove(timer)
-        self.refresh_timer=self.disk_timer=0
+        self.refresh_timer=self.disk_timer=self.device_timer=0
         self.cancel.set()
-        if self.monitor:self.monitor.cancel()
+        self.stop_monitor()
+        # A filter owns its callback, which refers to this window.
+        self.filtered=None
+        # Drop dynamic buttons before the container is torn down. Their click
+        # handlers otherwise retain the closed window in the shared session.
+        clear(self.side)
+        clear(self.dash)
+        self.place_buttons.clear()
         for sig in self.signals:self.devices.disconnect(sig)
-        Gtk.main_quit()
+        if self.standalone and Gtk.main_level():Gtk.main_quit()
     def info(self,text):
         self.status.set_text(text)
         self.status.set_tooltip_text(text)
@@ -270,6 +279,28 @@ class Explorer(Gtk.Window):
         if not os.path.isdir(target):
             return self.info(t("Папка недоступна","Folder unavailable","文件夹不可用"))
         self.go(target)
+    def build_browser(self):
+        # The drive dashboard needs neither a file list nor its toolbar.
+        browse=vertical(0)
+        self.content.add_named(browse,"browse")
+        tools=Gtk.Box(spacing=2,margin=5)
+        browse.add(tools)
+        for icon,tip,action in [
+            ("folder-new-symbolic",NEW,self.create),
+            ("edit-cut-symbolic",CUT,lambda:self.copy(True)),
+            ("edit-copy-symbolic",COPY,lambda:self.copy(False)),
+            ("edit-paste-symbolic",PASTE,self.paste),
+            ("edit-delete-symbolic",TRASH,self.trash),
+            ("starred-symbolic",PIN,lambda:self.pin(self.path)),
+            ("view-reveal-symbolic",t("Скрытые файлы","Hidden files","隐藏文件")+" · Ctrl+H",self.toggle_hidden),
+            ("view-grid-symbolic",t("Список или значки","List or icons","列表或图标"),self.toggle_view)]:
+            tools.add(button(icon,tip,action))
+        tools.pack_end(button("open-menu-symbolic",t("Ещё","More","更多"),lambda:self.menu(None)),False,False,0)
+        self.view_stack=Gtk.Stack(homogeneous=False)
+        browse.pack_start(self.view_stack,True,True,0)
+        self.build_views()
+        browse.show_all()
+
     def build_views(self):
         self.model=Gtk.ListStore(str,str,str,str,str,GObject.TYPE_INT64,GObject.TYPE_INT64,bool)
         # GtkListStore copies values synchronously. Reuse typed wrappers on the GTK thread.
@@ -349,6 +380,7 @@ class Explorer(Gtk.Window):
         self.remember()
         self.reload()
     def refilter(self):
+        if self.model is None:return
         query=self.search.get_text().casefold()
         if query==self.query:return
         old,self.query=self.query,query
@@ -364,11 +396,16 @@ class Explorer(Gtk.Window):
         if self.dead:return
         if self.refresh_timer:GLib.source_remove(self.refresh_timer)
         self.refresh_timer=GLib.timeout_add(400,self.reload)
+    def stop_monitor(self):
+        if self.monitor:
+            self.monitor.disconnect(self.monitor_signal)
+            self.monitor.cancel()
+            self.monitor=None
+
     def reload(self,reset=False):
         if self.dead:return False
         self.cancel.set()
-        if self.monitor:self.monitor.cancel()
-        self.monitor=None
+        self.stop_monitor()
         if self.refresh_timer:GLib.source_remove(self.refresh_timer)
         self.refresh_timer=0
         path=self.path
@@ -381,14 +418,17 @@ class Explorer(Gtk.Window):
         self.address.set_text(location(path) if dash else path)
         self.search.set_visible(not dash)
         if reset:self.search.set_text("")
+        if not dash and self.model is None:self.build_browser()
         keep=set(self.selected()) if not reset and not dash else set()
-        self.folded_names=[]
-        if len(self.model)>128:
-            view=self.grid if self.icons else self.tree
-            view.set_model(None)
-            self.model.clear()
-            view.set_model(self.filtered)
-        else:self.model.clear()
+        if self.model is not None:
+            self.folded_names=[]
+            if reset:self.query=""
+            if len(self.model)>128:
+                view=self.grid if self.icons else self.tree
+                view.set_model(None)
+                self.model.clear()
+                view.set_model(self.filtered)
+            else:self.model.clear()
         self.content.set_visible_child_name("dash" if dash else "browse")
         self.sidebar()
         self.info("")
@@ -401,7 +441,7 @@ class Explorer(Gtk.Window):
         hidden=self.hidden
         try:
             self.monitor=Gio.File.new_for_path(path).monitor_directory(Gio.FileMonitorFlags.NONE,None)
-            self.monitor.connect("changed",self.changed)
+            self.monitor_signal=self.monitor.connect("changed",self.changed)
         except GLib.Error:pass
         def loaded(rows,err):
             if token.is_set():return
@@ -450,9 +490,22 @@ class Explorer(Gtk.Window):
         self.remember()
         self.sidebar()
     def sidebar(self):
+        # Navigating folders usually changes only the highlighted place.
+        # Free space changes the drive cards, never the navigation buttons.
+        mounts=tuple((d["mountpoint"],d["hot"],self.disk_name(d)) for d in self.cards if d["mountpoint"])
+        signature=(tuple(self.folders),tuple(self.pins),mounts)
+        if getattr(self,"side_signature",None)==signature:
+            for path,widget in self.place_buttons:
+                active=path==self.path
+                if active!=(widget.get_name()=="active"):
+                    widget.set_name("active" if active else "place")
+            return
+        self.side_signature=signature
+        self.place_buttons=[]
         clear(self.side)
         def item(path,icon,title=None):
             b=button(icon,path if path not in (PC,DISKS) else location(path),lambda:self.go(path),title or location(path))
+            self.place_buttons.append((path,b))
             if path==self.path:b.set_name("active")
             self.side.add(b)
             if path in self.pins:
@@ -497,7 +550,7 @@ class Explorer(Gtk.Window):
         def done(cards,err):
             self.busy=False
             if err:self.info(err)
-            else:
+            elif self.cards!=cards:
                 self.cards=cards
                 self.sidebar()
                 if self.path in (PC,DISKS):self.dashboard()
@@ -567,7 +620,10 @@ class Explorer(Gtk.Window):
                 else:obj.mount_finish(res)
                 self.info(t("Готово","Done","完成"))
             except GLib.Error as e:self.info(e.message)
-            self.fetch_disks()
+            if not self.dead:self.fetch_disks()
+        if self.devices is None:
+            if self.device_timer:GLib.source_remove(self.device_timer)
+            self.watch_devices()
         for v in self.devices.get_volumes():
             if v.get_identifier("unix-device")!=path:continue
             m=v.get_mount()

@@ -1,4 +1,4 @@
-OPPC OS 0.3.2 Dev 1 / Debian netinst remix
+OPPC OS 0.3.2 Dev 5 / Debian netinst remix
 Use Graphical install or Install. A working Debian mirror and Internet access
 are required for the desktop. Choose the disk yourself. Back up files first.
 Experimental. Test in a virtual machine with an empty virtual disk.

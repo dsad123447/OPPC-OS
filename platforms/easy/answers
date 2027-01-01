@@ -1,0 +1,64 @@
+#!/bin/sh
+# Use cdebconf directly. Password hashes must not enter the preseed input log.
+set -eu
+export DEBIAN_FRONTEND=none
+. /usr/share/debconf/confmodule
+umask 077
+{
+  read -r locale
+  read -r zone
+  read -r display
+  read -r login
+  read -r hash
+  read -r auto
+} < /run/oppc-setup
+case "$locale" in ru_RU.UTF-8|en_US.UTF-8|zh_CN.UTF-8) ;; *) exit 1;; esac
+case "$login" in ''|*[!a-z0-9]*) exit 1;; esac
+case "$hash" in '$y$'*) ;; *) exit 1;; esac
+answer() {
+    if ! db_set "$1" "$2"; then
+        db_register debian-installer/dummy "$1"
+        db_set "$1" "$2"
+    fi
+    db_fset "$1" seen true
+}
+answer debian-installer/locale "$locale"
+answer debian-installer/language "${locale%%_*}"
+country=${locale%.*}
+answer debian-installer/country "${country#*_}"
+answer keyboard-configuration/xkb-keymap us
+answer keyboard-configuration/layoutcode us
+answer keyboard-configuration/variantcode ''
+if [ -e /oppc/net ]; then
+    answer netcfg/choose_interface auto
+    answer mirror/country manual
+    answer mirror/http/hostname deb.debian.org
+    answer mirror/http/directory /debian
+    answer mirror/http/proxy ''
+    answer apt-setup/use_mirror true
+else
+    answer ethdetect/module_select 'no ethernet card'
+    answer ethdetect/cannot_find ''
+    answer netcfg/enable false
+    answer apt-setup/use_mirror false
+    answer apt-setup/services-select ''
+fi
+answer netcfg/get_hostname oppc
+answer netcfg/hostname oppc
+answer netcfg/get_domain ''
+answer passwd/root-login false
+answer passwd/user-fullname "$display"
+answer passwd/username "$login"
+answer passwd/user-password-crypted "$hash"
+unset hash
+answer clock-setup/utc true
+answer clock-setup/ntp false
+if [ "$zone" != ask ]; then answer time/zone "$zone"; fi
+answer apt-setup/cdrom/set-first false
+answer apt-setup/disable-cdrom-entries true
+answer popularity-contest/participate false
+answer pkgsel/upgrade none
+answer grub-installer/only_debian true
+answer finish-install/reboot_in_progress ''
+printf '%s\n%s\n%s\n' "$locale" "$login" "$auto" > /run/oppc-profile
+db_stop

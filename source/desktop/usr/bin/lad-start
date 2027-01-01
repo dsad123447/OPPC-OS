@@ -7,14 +7,29 @@ import sys
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango, GdkPixbuf
 sys.path.insert(0, "/usr/lib/lad")
-from desktop_tools import desktop_shortcut, modify_panel, panel_pins, save
+from desktop_tools import desktop_shortcut, modify_panel, panel_pins, save, panel_layout
 
 PINS = Path(os.environ.get("XDG_CONFIG_HOME", Path.home()/".config"))/"lad"/"pins.json"
-DEFAULTS = ["oppc-home.desktop","firefox-esr.desktop","oppc-store.desktop","org.xfce.mousepad.desktop","oppc-terminal.desktop","lad-settings.desktop"]
+DEFAULTS = ["oppc-home.desktop","firefox-esr.desktop","oppc-store.desktop","org.xfce.mousepad.desktop","oppc-terminal.desktop","lad-settings.desktop","oppc-widgets.desktop","oppc-backgrounds.desktop","lad-system.desktop","oppc-updates.desktop"]
 from oppc_i18n import t, error_text
 
+GROUPS = [
+    (t("Система","System","系统"),"system",{"System","Settings","Monitor","Security"}),
+    (t("Работа","Work","办公"),"work",{"Office","Development","Utility","TextEditor","Network"}),
+    (t("Медиа","Media","媒体"),"media",{"AudioVideo","Audio","Video","Graphics","Photography"}),
+    (t("Игры","Games","游戏"),"games",{"Game","Emulator"}),
+]
+SHORT = {
+    "oppc-home.desktop":t("Файлы","Files","文件"),
+    "oppc-store.desktop":t("Магазин","Store","商店"),
+    "oppc-terminal.desktop":t("Терминал","Terminal","终端"),
+    "oppc-widgets.desktop":t("Виджеты","Widgets","小组件"),
+    "oppc-backgrounds.desktop":t("Обои","Wallpapers","壁纸"),
+    "lad-system.desktop":t("Задачи","Tasks","任务"),
+    "oppc-updates.desktop":t("Обновления","Updates","更新"),
+}
 TOOLS = [
     ("GPIO", "applications-engineering", ["oppc-gpio"]),
     (t("Сеть","Network","网络"), "network-wired", ["nm-connection-editor"]),
@@ -30,36 +45,52 @@ if Path("/var/lib/lad/guest-enabled").exists() and not Path("/var/lib/lad/owner-
     TOOLS.insert(-1, (t("Профиль","Account","账户"), "system-users", ["zenity", "--info", "--text=" + caption]))
 
 def app_image(app,size):
-    icon=app.get_icon()
-    theme=Gtk.IconTheme.get_default()
-    if not icon or not theme.lookup_by_gicon(icon,size,Gtk.IconLookupFlags.FORCE_SIZE):
-        icon=Gio.ThemedIcon.new("application-x-executable")
+    # Own artwork can be newer than the hicolor cache after an offline update.
+    name=app.get_string("Icon") if isinstance(app,Gio.DesktopAppInfo) else None
+    if name and name.startswith("oppc-") and "/" not in name:
+        path="/usr/share/icons/hicolor/scalable/apps/"+name+".svg"
+        try:
+            return Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(path,size,size,True))
+        except GLib.Error:
+            pass
+    icon=app.get_icon() or Gio.ThemedIcon.new("application-x-executable")
     image=Gtk.Image.new_from_gicon(icon,Gtk.IconSize.DIALOG)
     image.set_pixel_size(size)
     return image
 
-class Start(Gtk.Application):
-    def __init__(self):
-        super().__init__(application_id="org.lad.Start")
+class Menu:
+    def __init__(self, app=None):
+        self.host = app
         self.window = None
-        self.set_inactivity_timeout(15000)
+        self.expiry = self.batch = 0
+        self.dirty = False
         self.css_ready=False
 
-    def do_activate(self):
+    def toggle(self):
         if self.window:
-            self.window.close()
+            if self.window.get_visible():
+                self.dismiss()
+                return
+            if self.expiry:
+                GLib.source_remove(self.expiry)
+                self.expiry = 0
+            self.place()
+            self.read_pins()
+            if self.dirty:
+                self.invalidate()
+            self.switch(None, 0)
+            self.window.present()
+            self.entry.grab_focus()
             return
-        self.window = Gtk.ApplicationWindow(application=self, title=t("Пуск","Start","开始"))
+        self.window = Gtk.ApplicationWindow(application=self.host, title=t("Пуск","Start","开始"))
+        self.window.set_name("oppc-start")
         self.window.set_decorated(False)
         self.window.set_keep_above(True)
         self.window.set_skip_taskbar_hint(True)
         self.window.set_type_hint(Gdk.WindowTypeHint.DIALOG)
-        display = Gdk.Display.get_default()
-        pointer = display.get_default_seat().get_pointer().get_position()
-        monitor = display.get_monitor_at_point(pointer.x, pointer.y).get_workarea()
-        w, h = min(580, monitor.width-16), min(505, monitor.height-28)
-        self.window.set_default_size(w,h)
-        self.window.move(monitor.x + (monitor.width-w)//2, monitor.y+monitor.height-h-10)
+        self.window.get_settings().set_property("gtk-enable-animations", False)
+        self.window.connect("delete-event", self.dismiss)
+        self.place()
         self.window.connect("key-press-event", self.keypress)
         self.window.connect("destroy", self.closed)
         if not self.css_ready:
@@ -68,17 +99,27 @@ class Start(Gtk.Application):
             Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),style,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
             self.css_ready=True
         outer=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=9)
-        outer.set_border_width(18)
+        outer.set_border_width(15)
         self.window.add(outer)
+        brand=Gtk.Box(spacing=8)
+        logo=Gtk.Image.new_from_gicon(Gio.FileIcon.new(Gio.File.new_for_path("/usr/share/lad/oppc.svg")),Gtk.IconSize.BUTTON)
+        logo.set_pixel_size(28)
+        brand.pack_start(logo,False,False,0)
+        title=Gtk.Label()
+        title.set_markup('<b>OPPC</b>  <span foreground="#77ebd6">OS</span>')
+        brand.pack_start(title,False,False,0)
+        close=Gtk.Button.new_from_icon_name("window-close-symbolic",Gtk.IconSize.BUTTON)
+        close.get_style_context().add_class("tool")
+        close.set_tooltip_text(t("Закрыть","Close","关闭")+" · Esc")
+        close.connect("clicked", self.dismiss)
+        brand.pack_end(close,False,False,0)
+        outer.pack_start(brand,False,False,0)
         self.entry = Gtk.SearchEntry(placeholder_text=t("Поиск приложений","Search apps","搜索应用"))
         outer.pack_start(self.entry,False,False,0)
-        self.entry.connect("search-changed",lambda *_: self.refresh())
+        self.entry.connect("changed",self.query_changed)
+        self.query_timer=0
         self.entry.connect("activate",self.launch_first)
-        try:
-            ids = json.loads(PINS.read_text(encoding="utf8"))
-            self.pins = [i for i in ids if isinstance(i,str)] if isinstance(ids,list) else DEFAULTS.copy()
-        except (OSError,ValueError):
-            self.pins = DEFAULTS.copy()
+        self.read_pins()
         self.apps = None
         self.search_index = []
         self.list_state = None
@@ -90,21 +131,40 @@ class Start(Gtk.Application):
         self.rendered = None
         self.monitor=Gio.AppInfoMonitor.get()
         self.monitor_id=self.monitor.connect("changed",self.apps_changed)
-        head=Gtk.Box(spacing=8)
+        strip=Gtk.Box(spacing=7,homogeneous=True)
+        self.groups=[]
+        for i,(caption,art,_) in enumerate(GROUPS):
+            group=Gtk.Button()
+            group.get_style_context().add_class("category")
+            group.get_style_context().add_class(art)
+            content=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=5)
+            content.add(Gtk.Image.new_from_file("/usr/share/lad/group-"+art+".svg"))
+            content.add(Gtk.Label(label=caption))
+            group.add(content)
+            group.get_accessible().set_name(caption)
+            group.connect("clicked",self.switch,i+2)
+            strip.add(group)
+            self.groups.append(group)
+        outer.pack_start(strip,False,False,0)
+        head=Gtk.Box(spacing=6)
+        self.tabs=[]
         for i,name in enumerate((t("Закреплённые","Pinned","已固定"),t("Все приложения","All apps","所有应用"))):
             button=Gtk.Button.new_with_label(name)
+            self.tabs.append(button)
             button.connect("clicked",self.switch,i)
             head.pack_start(button,False,False,0)
+        self.tabs.extend(self.groups)
         outer.pack_start(head,False,False,0)
         self.mode=0
         scroll=Gtk.ScrolledWindow()
+        self.scroll=scroll
         scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
         self.deck=Gtk.Stack()
         self.deck.set_vhomogeneous(False)
         self.tiles=Gtk.FlowBox()
         self.tiles.set_selection_mode(Gtk.SelectionMode.NONE)
         self.tiles.set_min_children_per_line(1)
-        self.tiles.set_max_children_per_line(4)
+        self.tiles.set_max_children_per_line(3)
         self.tiles.set_valign(Gtk.Align.START)
         self.tiles.set_homogeneous(True)
         self.tiles.set_row_spacing(6)
@@ -120,6 +180,7 @@ class Start(Gtk.Application):
         tools=Gtk.Box(spacing=4,homogeneous=True)
         for title,icon,command in TOOLS:
             b=Gtk.Button()
+            b.get_style_context().add_class("tool")
             if icon=="utilities-system-monitor":icon="oppc-system"
             theme=Gtk.IconTheme.get_default()
             glyph=next((x for x in (icon+"-symbolic",icon) if theme.has_icon(x)),None)
@@ -134,7 +195,78 @@ class Start(Gtk.Application):
         self.window.show_all()
         self.entry.grab_focus()
 
+    def place(self):
+        display=Gdk.Display.get_default()
+        pointer=display.get_default_seat().get_pointer().get_position()
+        screen=display.get_monitor_at_point(pointer.x, pointer.y)
+        area=screen.get_workarea()
+        side=panel_layout()=="meridian" and screen.is_primary()
+        left=max(area.x,screen.get_geometry().x+64) if side else area.x
+        width=area.width-(left-area.x)
+        bottom=area.y+area.height
+        if not side and screen.is_primary():
+            rect=screen.get_geometry()
+            bottom=min(bottom,rect.y+rect.height-59)
+        height=bottom-area.y
+        w,h=min(584,width-20),min(558,height-20)
+        context=self.window.get_style_context()
+        if h<500:context.add_class("compact")
+        else:context.remove_class("compact")
+        self.window.resize(max(w,1),max(h,1))
+        self.window.move(left+(10 if side else (width-w)//2),
+                         area.y+(12 if side and height-h>=24 else height-h-10))
+
+    def read_pins(self):
+        try:
+            ids=json.loads(PINS.read_text(encoding="utf8"))
+            self.pins=[i for i in ids if isinstance(i,str)] if isinstance(ids,list) else DEFAULTS.copy()
+        except (OSError,ValueError):
+            self.pins=DEFAULTS.copy()
+
+    def dismiss(self,*_):
+        # Keep a short-lived warm window. No polling, search text or hidden list work.
+        self.window.hide()
+        self.stop_batch()
+        self.cancel_query()
+        self.entry.set_text("")
+        if not self.expiry:
+            self.expiry=GLib.timeout_add(12000,self.expire)
+        return True
+
+    def expire(self):
+        self.expiry=0
+        self.window.destroy()
+        return GLib.SOURCE_REMOVE
+
+    def cancel_query(self):
+        if self.query_timer:
+            GLib.source_remove(self.query_timer)
+            self.query_timer=0
+
+    def query_changed(self,*_):
+        self.cancel_query()
+        if self.window and self.window.get_visible():
+            self.stop_batch()
+            self.rendered=None
+            self.query_timer=GLib.timeout_add(60,self.commit_query)
+
+    def commit_query(self):
+        self.query_timer=0
+        self.refresh()
+        return GLib.SOURCE_REMOVE
+
+    def stop_batch(self):
+        if self.batch:
+            GLib.source_remove(self.batch)
+            self.batch=0
+            self.list_state=None
+
     def closed(self,*_):
+        self.cancel_query()
+        self.stop_batch()
+        if self.expiry:
+            GLib.source_remove(self.expiry)
+            self.expiry=0
         self.monitor.disconnect(self.monitor_id)
         self.list_rows.clear()
         self.saved_rows.clear()
@@ -143,6 +275,14 @@ class Start(Gtk.Application):
         self.window=None
 
     def apps_changed(self,*_):
+        self.dirty=True
+        if self.window and self.window.get_visible():
+            self.invalidate()
+            self.refresh()
+
+    def invalidate(self):
+        self.dirty=False
+        self.stop_batch()
         self.apps=None
         self.search_index=[]
         self.rendered=None
@@ -153,20 +293,20 @@ class Start(Gtk.Application):
         self.tile_apps=[]
         self.empty_row=None
         for row in self.list.get_children():self.list.remove(row)
-        self.refresh()
 
     def switch(self,_button,mode):
-        self.mode=mode
+        self.mode=0 if mode>=2 and self.mode==mode else mode
         self.entry.set_text("")
         self.refresh()
 
     def launch_first(self,*_):
-        # Enter may arrive before Gtk.SearchEntry's delayed search-changed.
+        # Flush a pending keystroke before dispatching Enter.
         self.refresh()
         if self.rows:
             self.launch(self.rows[0])
 
     def refresh(self):
+        self.cancel_query()
         if self.window is None:
             return
         term=self.entry.get_text().casefold().strip()
@@ -174,6 +314,12 @@ class Start(Gtk.Application):
         if self.rendered==state:
             return
         self.rendered=state
+        self.stop_batch()
+        self.scroll.get_vadjustment().set_value(0)
+        for i,button in enumerate(self.tabs):
+            style=button.get_style_context()
+            if i==(1 if term else self.mode):style.add_class("current")
+            else:style.remove_class("current")
         if term or self.mode:
             if self.apps is None:
                 self.apps=sorted((a for a in Gio.AppInfo.get_all() if a.get_id() and a.should_show()),
@@ -181,9 +327,16 @@ class Start(Gtk.Application):
                 self.search_index=[]
                 for a in self.apps:
                     ident=a.get_id()
-                    terms=" ".join((a.get_display_name(),ident,a.get_description() or ""))
+                    terms=" ".join((a.get_display_name(),ident,SHORT.get(ident,""),a.get_description() or ""))
+                    if ident=="oppc-home.desktop":
+                        terms+=" проводник файлы этот компьютер explorer files this pc 文件 文件管理器 此电脑"
                     self.search_index.append((a,ident,terms.casefold()))
-            ids=[i for i,(_,_,text) in enumerate(self.search_index) if term in text]
+            if self.mode>=2 and not term:
+                tags=GROUPS[self.mode-2][2]
+                ids=[i for i,(app,_,_) in enumerate(self.search_index)
+                     if isinstance(app,Gio.DesktopAppInfo) and tags.intersection((app.get_categories() or "").split(";"))]
+            else:
+                ids=[i for i,(_,_,text) in enumerate(self.search_index) if term in text]
             self.rows=[self.search_index[i][0] for i in ids]
         else:
             ids=[]
@@ -200,6 +353,7 @@ class Start(Gtk.Application):
         if not (term or self.mode) and self.rows:
             self.tile_apps=self.rows
             self.tile_state=tuple(self.pins)
+            self.tiles.set_max_children_per_line(5 if len(self.rows)>8 else 4)
             for tile in self.tiles.get_children():tile.destroy()
             for app in self.rows:
                 b=Gtk.Button()
@@ -207,7 +361,7 @@ class Start(Gtk.Application):
                 box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=7)
                 image=app_image(app,38)
                 box.add(image)
-                name=Gtk.Label(label=app.get_display_name(),max_width_chars=12)
+                name=Gtk.Label(label=SHORT.get(app.get_id(),app.get_display_name()),max_width_chars=11)
                 name.set_ellipsize(Pango.EllipsizeMode.END)
                 box.add(name)
                 b.set_tooltip_text(app.get_display_name())
@@ -223,7 +377,7 @@ class Start(Gtk.Application):
         self.deck.set_visible_child_name("list")
         # Index order is fixed until AppInfoMonitor invalidates the snapshot.
         # A longer query often returns exactly the same apps. Skip all GTK work.
-        signature=(ids,tuple(self.pins),bool(term) if not ids else False)
+        signature=(ids,tuple(self.pins),(self.mode,bool(term)) if not ids else None)
         if self.list_state==signature:return
         self.list_state=signature
         if self.empty_row is not None:
@@ -237,46 +391,65 @@ class Start(Gtk.Application):
                 self.list.remove(child)
                 # Backspace commonly restores the preceding matches. Bound the cache.
                 if i not in wanted and len(self.saved_rows)<40:self.saved_rows[i]=child
-        for index,i in enumerate(ids):
-            if i in self.list_rows:continue
-            app,ident,_=self.search_index[i]
-            pinned=ident in pins
-            cached=self.saved_rows.pop(i,None)
-            if cached is not None and cached.pinned==pinned:
-                self.list_rows[i]=cached
-                self.list.insert(cached,index)
-                continue
-            row=Gtk.ListBoxRow()
-            row.app=app
-            box=Gtk.Box(spacing=12)
-            box.set_border_width(4)
-            box.pack_start(app_image(app,24),False,False,0)
-            label=Gtk.Label(label=app.get_display_name(),xalign=0)
-            label.set_ellipsize(Pango.EllipsizeMode.END)
-            box.pack_start(label,True,True,0)
-            row.pinned=pinned
-            pin=Gtk.Button.new_with_label("★" if pinned else "☆")
-            pin.set_tooltip_text(t("Открепить","Unpin","取消固定") if pinned else t("Закрепить","Pin","固定"))
-            pin.connect("clicked",self.toggle_pin,ident)
-            box.pack_end(pin,False,False,0)
-            if isinstance(app, Gio.DesktopAppInfo) and app.get_filename():
-                more=Gtk.Button()
-                more.set_image(Gtk.Image.new_from_icon_name("view-more-symbolic",Gtk.IconSize.BUTTON))
-                more.set_tooltip_text(t("Ярлыки","Shortcuts","快捷方式"))
-                more.connect("clicked", self.shortcut_menu, app.get_filename())
-                row.connect("popup-menu", self.shortcut_menu, app.get_filename())
-                row.connect("button-press-event",self.context,app.get_filename())
-                box.pack_end(more,False,False,0)
-            row.add(box)
-            self.list_rows[i]=row
-            self.list.insert(row,index)
-            row.show_all()
+        # Populate one screen first. Work from an obsolete query must never
+        # append rows after a key press, a pin change or a window dismissal.
+        todo=iter((n,i) for n,i in enumerate(ids) if i not in self.list_rows)
+        def fill(count=5):
+            for _ in range(count):
+                task=next(todo,None)
+                if task is None:
+                    self.batch=0
+                    return GLib.SOURCE_REMOVE
+                self.add_result(*task,pins)
+            return GLib.SOURCE_CONTINUE
+        if fill(10):
+            self.batch=GLib.idle_add(fill)
         if not self.rows:
-            msg=Gtk.Label(label=t("Ничего не найдено","No results","没有搜索结果") if term else t("Выберите приложения во вкладке «Все приложения»","Browse apps under All apps","请在“所有应用”中选择要固定的应用"))
-            self.list.add(msg)
-            self.empty_row=msg.get_parent()
-            self.empty_row.set_activatable(False)
-            self.empty_row.show_all()
+            self.show_empty(term)
+
+    def add_result(self,index,i,pins):
+        app,ident,_=self.search_index[i]
+        pinned=ident in pins
+        cached=self.saved_rows.pop(i,None)
+        if cached is not None and cached.pinned==pinned:
+            self.list_rows[i]=cached
+            self.list.insert(cached,index)
+            return
+        row=Gtk.ListBoxRow()
+        row.app=app
+        box=Gtk.Box(spacing=12)
+        box.set_border_width(4)
+        box.pack_start(app_image(app,24),False,False,0)
+        label=Gtk.Label(label=app.get_display_name(),xalign=0)
+        label.set_ellipsize(Pango.EllipsizeMode.END)
+        box.pack_start(label,True,True,0)
+        row.pinned=pinned
+        pin=Gtk.Button.new_with_label("★" if pinned else "☆")
+        pin.set_tooltip_text(t("Открепить","Unpin","取消固定") if pinned else t("Закрепить","Pin","固定"))
+        pin.connect("clicked",self.toggle_pin,ident)
+        box.pack_end(pin,False,False,0)
+        if isinstance(app, Gio.DesktopAppInfo) and app.get_filename():
+            more=Gtk.Button()
+            more.set_image(Gtk.Image.new_from_icon_name("view-more-symbolic",Gtk.IconSize.BUTTON))
+            more.set_tooltip_text(t("Ярлыки","Shortcuts","快捷方式"))
+            more.connect("clicked", self.shortcut_menu, app.get_filename())
+            row.connect("popup-menu", self.shortcut_menu, app.get_filename())
+            row.connect("button-press-event",self.context,app.get_filename())
+            box.pack_end(more,False,False,0)
+        row.add(box)
+        self.list_rows[i]=row
+        self.list.insert(row,index)
+        row.show_all()
+
+    def show_empty(self,term):
+        msg=Gtk.Label(label=t("Ничего не найдено","No results","没有搜索结果") if term else t("Выберите приложения во вкладке «Все приложения»","Browse apps under All apps","请在“所有应用”中选择要固定的应用"))
+        if self.mode>=2 and not term:
+            msg=Gtk.Button.new_with_label(t("Найти программы в магазине","Browse the store","浏览应用商店"))
+            msg.connect("clicked",self.tool,["oppc-store"])
+        self.list.add(msg)
+        self.empty_row=msg.get_parent()
+        self.empty_row.set_activatable(False)
+        self.empty_row.show_all()
 
     def context_at_pointer(self,widget,event):
         if event.button!=3:return False
@@ -351,14 +524,14 @@ class Start(Gtk.Application):
         except GLib.Error as e:
             self.error(e.message)
             return
-        self.window.close()
+        self.dismiss()
 
     def tool(self,_button,command):
         try: subprocess.Popen(command,start_new_session=True)
         except OSError as e:
             self.error(str(e))
             return
-        self.window.close()
+        self.dismiss()
 
     def error(self,message):
         dialog=Gtk.MessageDialog(transient_for=self.window,modal=True,message_type=Gtk.MessageType.ERROR,buttons=Gtk.ButtonsType.CLOSE,text=message)
@@ -367,7 +540,7 @@ class Start(Gtk.Application):
 
     def keypress(self,_widget,event):
         if event.keyval==Gdk.KEY_Escape:
-            self.window.close()
+            self.dismiss()
             return True
         if event.keyval==Gdk.KEY_Down and self.entry.has_focus():
             self.refresh()
@@ -375,6 +548,14 @@ class Start(Gtk.Application):
             self.deck.get_visible_child().child_focus(Gtk.DirectionType.TAB_FORWARD)
             return True
         return False
+
+class Start(Gtk.Application, Menu):
+    def __init__(self):
+        Gtk.Application.__init__(self,application_id="org.lad.Start")
+        Menu.__init__(self,self)
+
+    def do_activate(self):
+        self.toggle()
 
 if __name__ == "__main__":
     sys.exit(Start().run(sys.argv))

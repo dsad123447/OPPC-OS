@@ -14,6 +14,62 @@ def select(*options):
     if r.returncode:raise SystemExit(0)
     return r.stdout.rstrip("\n")
 
+def is_h3():
+    try:
+        return b"allwinner,sun8i-h3" in Path("/proc/device-tree/compatible").read_bytes().split(b"\0")
+    except OSError:
+        return False
+
+def scaled_config():
+    # Keep DSDA's normal profile intact. Seed the 2x profile once, including key bindings.
+    home=Path.home()
+    original=home/".dsda-doom"
+    if not original.is_dir():
+        original=Path(os.environ.get("XDG_DATA_HOME") or home/".local/share")/"dsda-doom"
+    folder=Path(os.environ.get("XDG_CONFIG_HOME") or home/".config")/"oppc"
+    folder.mkdir(parents=True,exist_ok=True)
+    profile=folder/"dsda-2x.cfg"
+    if not profile.exists():
+        try:
+            contents=(original/"dsda-doom.cfg").read_bytes().splitlines()
+        except FileNotFoundError:
+            contents=[]
+    else:
+        contents=profile.read_bytes().splitlines()
+    # DSDA may persist changes made in its video menu. Restore only the scale.
+    scale=b"render_screen_multiply"
+    settings=[line for line in contents if line.split(None,1)[:1]==[scale]]
+    if len(settings)!=1 or settings[0].split()!=[scale,b"2"]:
+        import tempfile
+        with tempfile.NamedTemporaryFile(dir=folder,delete=False) as tmp:
+            for line in contents:
+                if line.split(None,1)[:1]!=[scale]:
+                    tmp.write(line+b"\n")
+            tmp.write(scale+b" 2\n")
+        os.replace(tmp.name,profile)
+    return str(profile)
+
+def h3_video():
+    choice=select("--list","--radiolist","--title=OPPC · Freedoom","--width=460","--height=320",
+                  "--column=","--column=id","--column="+t("Окно и режим","Window and mode","窗口和模式"),
+                  "--hide-column=2","--print-column=2",
+                  "TRUE","800x600","800×600 · "+t("Прямой вывод","Direct output","直接输出"),
+                  "FALSE","2x","800×600 · "+t("Быстрый режим (400×300 ×2)","Fast (400×300 at 2×)","快速模式 (400×300 放大两倍)"),
+                  "FALSE","640x480","640×480","FALSE","480x360","480×360",
+                  "FALSE","original","800×600 · "+t("Как раньше","Original settings","原始设置"))
+    if choice=="original":
+        return ["-geom","800x600w"]
+    if choice not in ("800x600","640x480","480x360","2x"):
+        raise SystemExit(0)
+    # Scope both hints to this process. Without the second hint SDL may still
+    # route a software surface through Mesa for presentation on X11.
+    os.environ["SDL_RENDER_DRIVER"]="software"
+    os.environ["SDL_FRAMEBUFFER_ACCELERATION"]="0"
+    video=["-vidmode","Software"]
+    if choice=="2x":
+        return video+["-geom","400x300w","-config",scaled_config()]
+    return video+["-geom",choice+"w"]
+
 def launch(game):
     if game=="mindustry":
         from store import mindustry_status
@@ -75,6 +131,8 @@ def launch(game):
     else:
         wad=Path(select("--file-selection","--title=Doom · IWAD","--file-filter=*.wad *.WAD"))
     if not wad.is_file():fail(str(wad))
+    if game=="freedoom" and is_h3():
+        return [engine,"-iwad",str(wad),*h3_video()]
     mode=select("--list","--radiolist","--title=OPPC · Doom","--column=","--column=px","TRUE","640x480","FALSE","480x360","FALSE","800x600")
     if mode not in ("480x360","640x480","800x600"):raise SystemExit(0)
     return [engine,"-iwad",str(wad),"-geom",mode+"w"]

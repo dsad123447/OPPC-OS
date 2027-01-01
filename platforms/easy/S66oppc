@@ -1,0 +1,15 @@
+# Sourced after Xorg has set DISPLAY, before the stock main menu.
+if [ "$DEBIAN_FRONTEND" = gtk ] && grep -qw 'oppc.quick=1' /proc/cmdline && [ ! -e /run/oppc-done ]; then
+    mkdir -p /run
+    if /oppc/wizard; then
+        if /oppc/answers; then
+            touch /run/oppc-done
+            export GTK2_RC_FILES=/oppc/theme.rc
+        else
+            logger -t oppc 'Incomplete answers, keeping interactive setup'
+        fi
+    else
+        logger -t oppc 'Using standard interactive setup'
+    fi
+    rm -f /run/oppc-setup
+fi

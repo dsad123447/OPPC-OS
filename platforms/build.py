@@ -18,10 +18,10 @@ sys.dont_write_bytecode = True
 import package as deb
 
 PROFILES = json.loads((HERE/"profiles.json").read_text())
-LABEL = "OPPC OS 0.3.2 Dev 1"
-PREFIX = "OPPC-v0.3.2-Dev1"
-DISPLAY = "v0.3.2 Dev 1"
-VERSION = "2.6-8~dev1"
+LABEL = "OPPC OS 0.3.2 Dev 5"
+PREFIX = "OPPC-v0.3.2-Dev5"
+DISPLAY = "v0.3.2 Dev 5"
+VERSION = "2.6-8~dev5"
 
 
 def sha256(path):
@@ -59,14 +59,16 @@ def desktop(arch, dest, tmp):
         edit(usr/"bin"/name, "v0.3.0 Alpha 6", DISPLAY)
     edit(usr/"lib/lad/visual.py", "v0.3.0 Alpha 6", DISPLAY)
     edit(usr/"lib/lad/lan.py", 'return {"2.6-6~alpha6"',
-         'return {' + json.dumps(VERSION) + ':' + json.dumps(DISPLAY) + ',"2.6-7~dev2":"v0.3.1 Dev 2","2.6-7~dev1":"v0.3.1 Dev 1","2.6-6~alpha6"')
-    edit(usr/"lib/lad/session-desktop", "wallpaper=/usr/share/lad/aurora.svg",
-         "wallpaper=/usr/share/lad/backgrounds/Orbi.png")
+         'return {' + json.dumps(VERSION) + ':' + json.dumps(DISPLAY) + ',"2.6-8~dev4":"v0.3.2 Dev 4","2.6-8~dev3":"v0.3.2 Dev 3","2.6-8~dev2":"v0.3.2 Dev 2","2.6-8~dev1":"v0.3.2 Dev 1","2.6-7~dev2":"v0.3.1 Dev 2","2.6-7~dev1":"v0.3.1 Dev 1","2.6-6~alpha6"')
     edit(usr/"bin/oppc-backgrounds", 'names={"coast":',
          'names={"Orbi":t("Орби","Orbi","奥比"),"Deep-Space":t("Дальний космос","Deep Space","深空"),"coast":')
     edit(usr/"bin/oppc-backgrounds", 'glob("*.svg"))', 'glob("*.svg")),*sorted((root/"backgrounds").glob("*.png"))')
-    for name in ("Orbi.png", "Deep-Space.png"):
-        shutil.copyfile(REPO/"wallpapers"/name, usr/"share/lad/backgrounds"/name)
+    previews=usr/"share/lad/previews"
+    previews.mkdir(exist_ok=True)
+    for name in ("Orbi", "Deep-Space"):
+        shutil.copyfile(REPO/"wallpapers"/(name+".png"), usr/"share/lad/backgrounds"/(name+".png"))
+        shutil.copyfile(REPO/"wallpapers/previews"/(name+".jpg"), previews/(name+".jpg"))
+    shutil.copyfile(REPO/"wallpapers/previews/Coast.jpg", previews/"coast.jpg")
     shutil.copyfile(HERE/"oppc-platform", usr/"bin/oppc-platform")
     # Use the portable implementations. No ARM binaries or H3-specific updates.
     for item in stage.rglob("*"):

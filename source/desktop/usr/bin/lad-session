@@ -57,6 +57,7 @@ tint2 -c "$desktop_config" &
 if [ -d "${XDG_RUNTIME_DIR:-}" ]; then
     printf '%s\n' "$!" > "$XDG_RUNTIME_DIR/lad-panel-${DISPLAY}.pid"
 fi
+if [ -x /usr/bin/oppc-widgets ]; then /usr/bin/oppc-widgets --desktop & fi
 (sleep 2; exec nm-applet) &
 downloads=$(xdg-user-dir DOWNLOAD 2>/dev/null || :)
 queue=

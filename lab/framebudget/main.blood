@@ -1,0 +1,54 @@
+/// Compare two runs of the same scene. FPS values are in hundredths.
+namespace framebudget
+
+@derive(cli.Command)
+pub struct Runs {
+    @cli.Command(positional: true, help: "Baseline FPS x 100, e.g. 2000")
+    before: u64,
+    @cli.Command(positional: true, help: "Candidate FPS x 100, e.g. 1200")
+    after: u64,
+}
+
+fn frame_us(fps100: u64) -> u64 { (100000000 + fps100 / 2) / fps100 }
+
+fn status(before: u64, after: u64) -> u8 {
+    if before == 0 || after == 0 || before > 10000000 || after > 10000000 { return 2 }
+    if after * 100 < before * 95 { 1 } else { 0 }
+}
+
+fn compare(r: Runs) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let result = status(r.before, r.after)
+    if result == 2 {
+        std.sys.Stdio.write_err_bytes("Expected two FPS values in hundredths (1..10000000)\n")?
+        return 2
+    }
+    let old_us = frame_us(r.before)
+    let new_us = frame_us(r.after)
+    let percent = (r.after * 100 + r.before / 2) / r.before
+    std.sys.Stdio.write_out("Frame time (us) $old_us -> $new_us. Relative FPS $percent%\n")?
+    result
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    try {
+        let runs = cli.parse<Runs>(std.os.args())?
+        compare(runs)?
+    } catch {
+        std.sys.IoError { .. } => 2,
+        usage => cli.report(usage),
+    }
+}
+
+test "20 to 12 FPS is a regression" {
+    assert frame_us(2000) == 50000
+    assert frame_us(1200) == 83333
+    assert status(2000, 1200) == 1
+}
+
+test "five percent tolerance and invalid input" {
+    assert status(2000, 1900) == 0
+    assert status(2000, 1899) == 1
+    assert status(1200, 2000) == 0
+    assert status(0, 100) == 2
+    assert status(100, 0) == 2
+}

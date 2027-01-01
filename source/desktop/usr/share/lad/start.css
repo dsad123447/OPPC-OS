@@ -1,12 +1,27 @@
-window { background-color: #0c162b; color: #e6edf8; border: 1px solid #354354; }
-entry { background: #192637; color: #f4f7ff; min-height: 36px; padding: 1px 12px; border-radius: 5px; border: 1px solid #39495b; }
-entry:focus {border-color:#75bdff;}
-button { background: #1d2b3c; color: #e6edf8; border-radius: 5px; box-shadow: none; border:1px solid #304255; }
-button:hover { background-color: #30455f; }
-list { background-color: #0c162b; }
-row { padding: 3px 6px; border-radius: 4px; }
-row:hover { background-color: #1e3244; }
-row:selected { background-color: #244397; color:#ffffff; }
-flowbox, flowboxchild { background: transparent; padding: 0; }
-button.tile { background: #142340; border: 1px solid #20385c; border-radius: 12px; padding: 12px 4px; }
-button.tile:hover, button.tile:focus { background: #203d69; border-color: #69aeff; }
+#oppc-start * { transition: none; text-shadow: none; -gtk-icon-shadow: none; }
+window#oppc-start { background: #101c30; color: #eef6ff; border: 1px solid #2e465d; }
+#oppc-start entry { background: #081426; color: #f4f7ff; min-height: 36px; padding: 1px 12px; border-radius: 9px; border: 1px solid #354760; box-shadow: none; }
+#oppc-start entry:focus { border-color: #57cbbd; }
+#oppc-start entry selection { background: #216566; color: white; }
+#oppc-start button { background: #17273d; color: #c9daeb; border-radius: 8px; box-shadow: none; border: 1px solid #243952; padding: 5px 11px; }
+#oppc-start button.current { background: #164046; color: #91f9df; border-color: #296261; }
+#oppc-start button.tool { background: transparent; padding: 5px; border: 1px solid transparent; }
+#oppc-start button:hover, #oppc-start button.tool:hover { background: #273f58; color: #ffffff; }
+#oppc-start button:focus { border-color: #78ebd9; }
+#oppc-start list, #oppc-start viewport, #oppc-start stack { background: #101c30; color: #eef6ff; }
+#oppc-start row { padding: 2px 6px; border-radius: 6px; }
+#oppc-start row:hover { background: #1d3148; }
+#oppc-start row:selected { background: #214456; color: #ffffff; }
+#oppc-start flowbox, #oppc-start flowboxchild { background: transparent; padding: 0; }
+#oppc-start button.tile { color: #f3f8ff; background: transparent; border: 1px solid transparent; border-radius: 11px; padding: 8px 1px; font-size:12px; }
+#oppc-start button.category { border-radius:12px; padding:10px 1px; color:#f1f8ff; font-size:12px; font-weight:600; }
+#oppc-start button.category.system { background:linear-gradient(115deg,#183d4b,#162c43); }
+#oppc-start button.category.work { background:linear-gradient(115deg,#2c3457,#1a2c46); }
+#oppc-start button.category.media { background:linear-gradient(115deg,#3b2d53,#232844); }
+#oppc-start button.category.games { background:linear-gradient(115deg,#43313f,#29253f); }
+#oppc-start button.category:hover, #oppc-start button.category.current { border-color:#6bf1d6; color:#89f1dc; }
+#oppc-start button.category:focus { border-color:#7dd8ed; }
+window#oppc-start.compact button.category { padding:3px 1px; }
+window#oppc-start.compact button.tile {padding:3px 0;}
+window#oppc-start.compact entry {min-height:28px;}
+#oppc-start button.tile:hover, #oppc-start button.tile:focus { background: #203d54; border-color: #71d8ca; }

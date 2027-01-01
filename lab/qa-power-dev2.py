@@ -8,7 +8,10 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 BIN = Path(__file__).resolve().parents[1] / "source/desktop/usr/bin"
-gtk = Mock(Application=object, Window=object)
+class Application:
+    pass
+
+gtk = Mock(Application=Application, Window=object)
 desktop = Mock()
 modules = {
     "gi": Mock(), "gi.repository": Mock(Gtk=gtk), "desktop_tools": desktop,
@@ -36,12 +39,15 @@ with patch.object(subprocess, "Popen") as launch:
     launch.side_effect = OSError("missing")
     Start.tool(menu, None, command)
     menu.error.assert_called_once_with("missing")
+    menu.dismiss.assert_not_called()
     menu.window.close.assert_not_called()
     launch.side_effect = None
     Start.tool(menu, None, command)
     launch.assert_called_with(command, start_new_session=True)
     launch.return_value.wait.assert_not_called()
-    menu.window.close.assert_called_once()
+    # A successful dispatch hides the warm menu until its expiry timer runs.
+    menu.dismiss.assert_called_once_with()
+    menu.window.close.assert_not_called()
 
 # Leave the background probe pending. Basic controls must work immediately.
 buttons = {}

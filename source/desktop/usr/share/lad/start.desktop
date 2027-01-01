@@ -4,5 +4,5 @@ Name=Start
 Name[ru]=Пуск
 Name[zh_CN]=开始
 Icon=/usr/share/lad/oppc.svg
-Exec=lad-start
+Exec=oppc-start
 Terminal=false

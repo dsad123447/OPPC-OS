@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop widgets
+Name[ru]=Виджеты рабочего стола
+Name[zh_CN]=桌面小组件
+Icon=/usr/share/lad/widgets.svg
+Exec=oppc-widgets
+Categories=Settings;Utility;
+Terminal=false

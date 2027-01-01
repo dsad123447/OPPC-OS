@@ -10,14 +10,15 @@ def tag(name):
 root=ET.parse("/etc/xdg/openbox/rc.xml")
 keyboard=root.find(tag("keyboard"))
 bindings={
-    "C-Escape": ("Execute","lad-start"),
-    "W-space": ("Execute","lad-start"),
-    "W-i": ("Execute","lad-settings"),
+    "C-Escape": ("Execute","oppc-start"),
+    "W-space": ("Execute","oppc-start"),
+    "W-w": ("Execute","oppc-widgets"),
+    "W-i": ("Execute","oppc-quick settings"),
     "W-r": ("Execute","oppc-run"),
     "C-A-t": ("Execute","oppc-terminal"),
     "W-u": ("Execute","oppc-updates"),
     "W-Down": ("Unmaximize",None),
-    "W-e": ("Execute","oppc-home"),
+    "W-e": ("Execute","oppc-quick files"),
     "W-b": ("Execute","firefox-esr"),
     "W-d": ("Execute","lad-action desktop"),
     "W-l": ("Execute","oppc-lock"),
