@@ -39,24 +39,24 @@ def check(path,progress=None):
     return digest,expected
 
 def reference(path,digest,size):
-    manifest=path.with_name("OPPC-armhf.json")
+    import github_updates
+    manifest=path.with_name("OPPC-"+github_updates.architecture()+".json")
     expected=None
     if manifest.exists() or manifest.is_symlink():
-        import github_updates
         try:
             if not stat.S_ISREG(manifest.lstat().st_mode):raise ValueError()
             with os.fdopen(os.open(manifest,os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW),"rb") as f:
                 m=github_updates.verify(f.read(8193))
         except Exception as exc:
-            raise ValueError(t("Подпись OPPC-armhf.json недействительна. Загрузите файлы заново.",
-                               "Invalid OPPC-armhf.json signature. Download again.","OPPC-armhf.json 签名无效，请重新下载。")) from exc
+            raise ValueError(t("Подпись OPPC-*.json недействительна. Загрузите файлы заново.",
+                               "Invalid OPPC-*.json signature. Download again.","OPPC-*.json 签名无效，请重新下载。")) from exc
         if path.name==m["file"] or digest==m["sha256"]:
             expected=m["sha256"]
             if digest!=expected or size!=m["size"]:
                 raise ValueError(mismatch()+"\n"+expected+"\n"+digest)
     return expected
 
-def details(digest,expected,source="OPPC-armhf.json"):
+def details(digest,expected,source="OPPC-*.json"):
     if expected:
         return (source+" · "+t("Подпись проверена. SHA-256 совпадает","Signature verified. SHA-256 matches","签名有效。SHA-256 匹配")
                 +"\n"+t("Ожидалось","Expected","预期")+"\n"+expected+"\n"+t("Вычислено","Actual","实际")+"\n"+digest)
@@ -64,7 +64,7 @@ def details(digest,expected,source="OPPC-armhf.json"):
              "No trusted checksum. Signature unchecked. Continue only if you trust this file.",
              "没有可信校验和。签名未经验证。请仅在信任此文件时继续。")+"\nSHA-256\n"+digest
 
-def confirm(digest,expected,source="OPPC-armhf.json",parent=None):
+def confirm(digest,expected,source="OPPC-*.json",parent=None):
     import gi
     gi.require_version("Gtk","3.0")
     from gi.repository import Gtk,Gdk,Pango

@@ -73,16 +73,22 @@ def fetch(url, limit):
     return data.getvalue()
 
 
+def architecture():
+    arch=sp.check_output(["dpkg","--print-architecture"],text=True,timeout=5).strip()
+    if arch not in ("armhf","amd64"):raise ValueError("Unsupported architecture")
+    return arch
+
 def verify(raw):
+    arch=architecture()
     m = lan.signed_payload(raw, PUBLIC_KEY)
     if (not isinstance(m,dict) or m.get("format") != 2 or m.get("repo") != REPO
-            or m.get("architecture") != "armhf" or m.get("package") != "lad-desktop"
+            or m.get("architecture") != arch or m.get("package") != "lad-desktop"
             or type(m.get("prerelease")) is not bool
             or type(m.get("size")) is not int or not 0 < m["size"] <= lan.MAX
             or not isinstance(m.get("notes"), str) or len(m["notes"]) > 480
             or not all(isinstance(m.get(k),str) and re.fullmatch(pattern,m[k]) for k,pattern in (
                 ("version",r"[0-9][0-9a-zA-Z.+~:-]{1,63}"), ("tag",TAG),
-                ("file",r"OPPC-[A-Za-z0-9.+~-]{1,100}-armhf\.deb"), ("sha256",r"[0-9a-f]{64}")))):
+                ("file",r"OPPC-[A-Za-z0-9.+~-]{1,100}-"+arch+r"\.deb"), ("sha256",r"[0-9a-f]{64}")))):
         raise ValueError("Unsupported release")
     return m
 
@@ -95,22 +101,20 @@ def asset(release, name, limit):
 
 
 def latest(releases, previews):
+    manifest="OPPC-"+architecture()+".json"
     candidates = [r for r in releases if r.get("draft") is False and r.get("published_at")
                   and (r.get("prerelease") is False or previews and r.get("prerelease") is True)
                   and re.fullmatch(TAG,r.get("tag_name",""))
-                  and any(x.get("name") == "OPPC-armhf.json" for x in r["assets"])]
+                  and any(x.get("name") == manifest for x in r["assets"])]
     return max(candidates, key=lambda r:r["published_at"], default=None)
 
 
 def check(current, previews):
-    if sp.check_output(["dpkg","--print-architecture"], text=True).strip() != "armhf":
-        raise ValueError(t("Пока доступны только обновления armhf.",
-                           "Only armhf updates are available.", "目前仅提供 armhf 更新。"))
     release = latest(json.loads(fetch(API, 2**21)), previews)
     if not release:
-        raise ValueError(t("В выбранном канале пока нет подписанных выпусков OPPC для armhf.",
-                           "No signed armhf releases in this channel yet.", "此频道尚无已签名的 armhf 版本。"))
-    raw = fetch(asset(release,"OPPC-armhf.json",8192),8192)
+        raise ValueError(t("В выбранном канале пока нет подписанных выпусков OPPC для этой архитектуры.",
+                           "No signed releases in this channel yet.", "此频道尚无已签名的版本。"))
+    raw = fetch(asset(release,"OPPC-"+architecture()+".json",8192),8192)
     m = verify(raw)
     if m["tag"] != release["tag_name"] or m["prerelease"] != release["prerelease"]:
         raise ValueError("Version mismatch")

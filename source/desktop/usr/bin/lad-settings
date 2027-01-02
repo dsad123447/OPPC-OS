@@ -27,13 +27,33 @@ class Settings:
         from visual import style
         display=Gdk.Display.get_default()
         area=(display.get_primary_monitor() or display.get_monitor(0)).get_workarea()
-        self.window.set_default_size(min(790,max(320,area.width-22)),min(520,max(240,area.height-48)))
+        self.window.set_default_size(min(940,max(320,area.width-22)),min(690,max(240,area.height-48)))
         style(self.window)
         self.window.connect("destroy", self.on_close)
         self.tabs = Gtk.Notebook()
         self.tabs.set_border_width(10)
         self.tabs.set_scrollable(True)
-        self.window.add(self.tabs)
+        from palette import build_ui
+        self.tabs.set_show_tabs(False)
+        self.tabs.set_show_border(False)
+        outer=Gtk.Box()
+        side=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=5,border_width=12)
+        brand=Gtk.Label(label="OPPC   /   0.3.3",xalign=0)
+        brand.get_style_context().add_class("brand")
+        side.add(brand)
+        search=Gtk.SearchEntry()
+        search.set_width_chars(15)
+        search.set_placeholder_text(tr("Найти раздел","Find section","查找类别"))
+        side.add(search)
+        nav=Gtk.ScrolledWindow()
+        nav.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
+        nav.add(side)
+        outer.pack_start(nav,False,False,0)
+        outer.add(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
+        outer.pack_start(self.tabs,True,True,0)
+        self.window.add(outer)
+        self.nav={}
+        titles=[]
         self.timer = None
         self.pages = {}
         # Build only the requested page. Even an unvisited security or device
@@ -46,9 +66,25 @@ class Settings:
             (tr("Устройство","Device", "设备"), self.performance),
             (tr("Обновления","Updates", "更新"), self.updates),
             (tr("О системе", "About", "关于系统"), self.about),
+            (tr("Цвета и фон","Colors & background","颜色与背景"),build_ui),
+            (tr("Главная","Home","主页"),self.home),
         ]:
+            titles.append(title)
             index = self.tabs.get_n_pages()
             self.pages[index] = (self.page(title), build)
+        for i in (8,1,7,0,4,2,3,5,6):
+            b=Gtk.Button(label=titles[i])
+            b.get_child().set_xalign(0)
+            b.get_style_context().add_class("nav")
+            b.connect("clicked",lambda _,n=i:self.tabs.set_current_page(n))
+            side.add(b)
+            self.nav[i]=b
+        def find(entry):
+            q=entry.get_text().casefold().strip()
+            for i,b in self.nav.items():
+                aliases={7:"rgb обои акцент wallpaper 壁纸",0:"виджеты widgets 小组件"}
+                b.set_visible(q in (titles[i]+" "+aliases.get(i,"")).casefold())
+        search.connect("search-changed",find)
         self.select_page(self.tabs, None, self.initial)
         self.window.show_all()
         self.tabs.set_current_page(self.initial)
@@ -57,11 +93,30 @@ class Settings:
             self.scan(None,sys.argv[2])
 
     def select_page(self, tabs, page, index):
+        for i,b in self.nav.items():
+            ctx=b.get_style_context()
+            (ctx.add_class if i==index else ctx.remove_class)("selected")
         if index in self.pages:
             box, build = self.pages.pop(index)
             build(box)
             box.show_all()
         self.monitor_page(tabs, page, index)
+
+    def home(self,box):
+        import getpass
+        title=Gtk.Label(label=getpass.getuser()+"   /   "+os.uname().nodename,xalign=0)
+        title.get_style_context().add_class("brand")
+        box.add(title)
+        self.status(box,"OPPC OS 0.3.3 Preview 1    ·    "+os.uname().machine)
+        for text,action in [
+            (tr("Разрешение экрана","Display resolution","屏幕分辨率"),lambda:self.open("oppc-display")),
+            (tr("Цвет акцента и обои","Accent and wallpaper","强调色和壁纸"),lambda:self.tabs.set_current_page(7)),
+            (tr("Виджеты рабочего стола","Desktop widgets","桌面小组件"),lambda:self.open("oppc-widgets")),
+            (tr("Панель, меню и язык","Panel, menu and language","面板、菜单和语言"),lambda:self.tabs.set_current_page(0)),
+            (tr("Центр обновлений","Update Center","更新中心"),lambda:self.tabs.set_current_page(5))]:
+            b=self.button(box,text+"   →",action)
+            b.set_halign(Gtk.Align.FILL)
+            b.get_child().set_xalign(0)
 
     def updates(self, updates):
         self.status(updates,tr("Обновления OPPC устанавливаются без перезаписи microSD.","Install OPPC updates without reflashing the card.", "无需重写 microSD 卡即可更新 OPPC。"))
@@ -82,7 +137,7 @@ class Settings:
     def page(self, title):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, border_width=16)
         scroll = Gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroll.add(box)
         self.tabs.append_page(scroll, Gtk.Label(label=title))
         return box
@@ -182,7 +237,7 @@ class Settings:
         box.pack_start(combo,False,False,0)
 
     def performance(self, box):
-        self.status(box,"OPPC OS v0.3.0 Alpha 6   •   " + os.uname().machine)
+        self.status(box,"OPPC OS v0.3.3 Preview 1   •   " + os.uname().machine)
         self.choice(box,tr("Тема GTK после входа","GTK theme on next login", "下次登录时使用的 GTK 主题"),[("dark",tr("Аврора · тёмная","Aurora Dark","极光 · 深色")),("light",tr("Аврора · светлая","Aurora Light","极光 · 浅色"))],"theme","dark")
         self.choice(box,tr("Высота видео по ссылке","Online video height", "在线视频分辨率"),[(x,x+"p") for x in ("360","480","720")],"video-height","480")
         if Path("/usr/local/sbin/oppc-swap").exists():
@@ -381,7 +436,7 @@ class Settings:
 
 
 if __name__ == "__main__":
-    initial = {"--updates": 5, "--system": 1, "--media": 2, "--security": 3, "--about": 6}.get(sys.argv[1] if len(sys.argv) > 1 else "", 0)
+    initial = {"--colors":7,"--layout":0,"--updates": 5, "--system": 1, "--media": 2, "--security": 3, "--about": 6}.get(sys.argv[1] if len(sys.argv) > 1 else "", 8)
     app = Gtk.Application(application_id="org.lad.Settings", flags=Gio.ApplicationFlags.NON_UNIQUE)
     app.connect("activate", Settings(initial).show)
     sys.exit(app.run([sys.argv[0]]))

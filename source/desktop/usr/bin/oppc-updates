@@ -192,10 +192,10 @@ class Center(Gtk.Window):
                 folder=Path(tempfile.mkdtemp(prefix="OPPC-"+m["tag"]+"-",dir=root))
                 path=folder/m["file"]
                 try:
-                    (folder/"OPPC-armhf.json").write_bytes(raw)
+                    (folder/("OPPC-"+github.architecture()+".json")).write_bytes(raw)
                     github.download(host,raw,path,lambda n,total:GLib.idle_add(self.advance,n,total))
                 except Exception:
-                    (folder/"OPPC-armhf.json").unlink(missing_ok=True)
+                    (folder/("OPPC-"+github.architecture()+".json")).unlink(missing_ok=True)
                     try:folder.rmdir()
                     except OSError:pass
                     raise
@@ -241,7 +241,7 @@ class Center(Gtk.Window):
         def ready(result):
             new,digest,expected=result
             self.finish("")
-            if checks.confirm(digest,expected,"OPPC-armhf.json · "+lan.release_name(new),self):
+            if checks.confirm(digest,expected,"OPPC-"+github.architecture()+".json · "+lan.release_name(new),self):
                 self.start("desktop-update",path,digest)
         self.worker(job,ready)
     def start(self,*args):

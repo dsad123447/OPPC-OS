@@ -7,13 +7,13 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $path = (Resolve-Path -LiteralPath $Package).Path
-$dest = Join-Path (Split-Path -Parent $path) 'OPPC-armhf.json'
 $info = py -3.11 -I "$PSScriptRoot/../source/build/release_meta.py" $path
 if ($LASTEXITCODE) { throw 'Failed to inspect OPPC package' }
 $info = $info | ConvertFrom-Json
+$dest = Join-Path (Split-Path -Parent $path) ("OPPC-"+$info.architecture+".json")
 $meta = [ordered]@{
     format=2; repo='dsad123447/OPPC-OS'; tag=$Tag; prerelease=($Channel -eq 'preview')
-    package='lad-desktop'; architecture='armhf'; version=$info.version
+    package='lad-desktop'; architecture=$info.architecture; version=$info.version
     file=$info.file; size=$info.size; sha256=$info.sha256; notes=$Notes
 }
 $bytes = [Text.Encoding]::UTF8.GetBytes(($meta | ConvertTo-Json -Compress))

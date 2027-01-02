@@ -2,13 +2,13 @@
 # Keep the signed Dev 1 armhf base's native components. Overlay portable code and the optional armhf launcher.
 set -euo pipefail
 base=OPPC-v0.3.2-Dev1-armhf.deb
-out=OPPC-v0.3.2-Dev5-armhf.deb
-pc=OPPC-v0.3.2-Dev5-amd64.deb
+out=OPPC-v0.3.3-Preview1-armhf.deb
+pc=OPPC-v0.3.3-Preview1-amd64.deb
 test ! -e "$out"
 echo "22e0e8c03625e7a784636f6658f1a1733e1e59fd765ca4730264a7dbf76dc8e3  $base" | sha256sum -c -
 test "$(dpkg-deb -f "$pc" Architecture)" = amd64
 test "$(dpkg-deb -f "$pc" Package)" = lad-desktop
-test "$(dpkg-deb -f "$pc" Version)" = '2.6-8~dev5'
+test "$(dpkg-deb -f "$pc" Version)" = '2.6-9~preview1'
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 dpkg-deb -R "$base" "$work/arm"
@@ -35,8 +35,8 @@ for src in (root/'pc/usr').rglob('*'):
     else:
         shutil.copy2(src, dst)
 PY
-sed -i 's/^Version:.*/Version: 2.6-8~dev5.1/;s/^X-OPPC-Release:.*/X-OPPC-Release: v0.3.2 Dev 5/' "$work/arm/DEBIAN/control"
-# Sort above the local Dev 5 package, while retaining its display name.
+sed -i 's/^Version:.*/Version: 2.6-9~preview1/;s/^X-OPPC-Release:.*/X-OPPC-Release: v0.3.3 Preview 1/' "$work/arm/DEBIAN/control"
+# Retain the published ARM build label for upgrade history.
 sed -i 's/"2.6-8~dev5":/"2.6-8~dev5.1":"v0.3.2 Dev 5","2.6-8~dev5":/' "$work/arm/usr/lib/lad/lan.py"
 grep -q '"2.6-8~dev5.1"' "$work/arm/usr/lib/lad/lan.py"
 # The launcher is the only new native component. A portable fallback is included

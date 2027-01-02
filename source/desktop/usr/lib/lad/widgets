@@ -44,6 +44,10 @@ def read_options():
         if not isinstance(data,dict):data={}
     except (OSError,ValueError):
         data={}
+    import re
+    colors=data.get("colors")
+    colors={k:v for k,v in colors.items() if k in NAMES and isinstance(v,str)
+            and re.fullmatch(r"#[a-fA-F0-9]{6}",v)} if isinstance(colors,dict) else {}
     cards=data.get("cards")
     theme=data.get("theme")
     shapes=data.get("shapes")
@@ -53,7 +57,7 @@ def read_options():
                if k in NAMES and isinstance(p,list) and len(p)==2 and
                all(type(v) in (float,int) and 0<=v<=1 for v in p)} if isinstance(positions,dict) else {}
     return {"cards":[key for key in NAMES if key in cards] if isinstance(cards,list) else SETS[1][1].copy(),
-            "positions":positions,
+            "positions":positions,"colors":colors,
             "shapes":{k:v for k,v in shapes.items() if k in NAMES and isinstance(v,str) and v in SHAPES} if isinstance(shapes,dict) else {},
             "sizes":{k:v for k,v in sizes.items() if k in NAMES and type(v) is int and v in SIZES} if isinstance(sizes,dict) else {},
             "theme":theme if isinstance(theme,str) and theme in THEMES else "sea",
@@ -173,7 +177,7 @@ class Widgets(Gtk.Application):
         elif method=="Files":
             module["Explorer"](folder or module["PC"],app=self)
         elif method=="Settings":
-            module["Settings"](0).show(self)
+            module["Settings"](8).show(self)
 
     def do_activate(self):
         if not self.loaded:
@@ -182,6 +186,11 @@ class Widgets(Gtk.Application):
             provider.load_from_path(str(SHARE/"widgets.css"))
             Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),provider,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
             Gtk.Settings.get_default().set_property("gtk-enable-animations",False)
+            self.tint=Gtk.CssProvider()
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),self.tint,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION+1)
+            self.colorize()
+            self.watch=Gio.File.new_for_path(str(STATE/"appearance.json")).monitor_file(Gio.FileMonitorFlags.NONE,None)
+            self.watch.connect("changed",lambda *_:self.colorize())
             self.render()
             self.share_display()
             Gdk.Screen.get_default().connect("monitors-changed",self.queue_layout)
@@ -518,6 +527,26 @@ class Widgets(Gtk.Application):
         outer.pack_start(row,True,True,0)
         return outer
 
+    def colorize(self):
+        from palette import FILE,accent,mix
+        default=accent() if FILE.exists() else None
+        rules=[]
+        for key in NAMES:
+            c=self.options["colors"].get(key,default)
+            if not c:continue
+            base=mix(c,"#10182b",79)
+            edge=mix(c,"#10182b",49)
+            light=mix(c,"#ffffff",55)
+            orbit='url("file:///usr/share/lad/clock-orbit.svg") right center / 130px 122px no-repeat, ' if key=="clock" else ""
+            sel=f"#card.{key}.{self.options['theme']}"
+            rules.append(f"""
+                {sel} {{background:{orbit}linear-gradient(112deg,{base},{edge});color:white;border-color:{light};}}
+                {sel} .muted, {sel} .date, {sel} .warm {{color:#f0f5ff;}}
+                {sel} .today {{background:{light};color:#081325;}}
+                {sel} #cpu progress {{background:{light};}}
+            """)
+        self.tint.load_from_data("".join(rules).encode())
+
     def choose_form(self,key):
         pop=Gtk.Popover.new(self.form_buttons[key])
         pop.set_name("shape-picker")
@@ -550,6 +579,26 @@ class Widgets(Gtk.Application):
         line.add(plus)
         resize(0)
         box.add(line)
+        from palette import accent
+        rgba=Gdk.RGBA()
+        rgba.parse(self.options["colors"].get(key,accent()))
+        def paint():
+            pop.popdown()
+            dialog=Gtk.ColorChooserDialog(title=NAMES[key],transient_for=self.controls,modal=True)
+            dialog.set_use_alpha(False)
+            dialog.set_rgba(rgba)
+            if dialog.run()==Gtk.ResponseType.OK:
+                v=dialog.get_rgba()
+                color="#"+bytes(round(x*255) for x in (v.red,v.green,v.blue)).hex()
+                self.update("colors",{**self.options["colors"],key:color})
+            dialog.destroy()
+        def inherit():
+            self.update("colors",{k:v for k,v in self.options["colors"].items() if k!=key})
+            pop.popdown()
+        row=Gtk.Box(spacing=8)
+        row.add(button(t("Цвет…","Color…","颜色…"),paint,"option"))
+        row.add(button(t("Как в системе","Use system","跟随系统"),inherit,"option"))
+        box.add(row)
         pop.add(box)
         pop.connect("closed",lambda w:w.destroy())
         pop.show_all()
@@ -595,7 +644,7 @@ class Widgets(Gtk.Application):
             line.pack_end(switch,False,False,0)
             if key in NAMES:
                 b=button("",lambda:self.choose_form(key),"form")
-                b.set_tooltip_text(t("Форма и размер","Shape and size","形状和大小"))
+                b.set_tooltip_text(t("Форма, размер и цвет","Shape, size and color","形状、大小和颜色"))
                 self.form_buttons[key]=b
                 line.pack_end(b,False,False,0)
             box.pack_start(line,False,False,0)
@@ -641,7 +690,7 @@ class Widgets(Gtk.Application):
             name=SHAPES[self.options["shapes"].get(key,"wide")]
             b.set_label(name+"  ▾")
             b.set_sensitive(key in self.options["cards"])
-        self.notes.set_text(t("Перетащите виджет  ·  ▾ Форма и размер","Drag to move  ·  ▾ Shape and size","拖动来移动  ·  ▾ 形状和大小"))
+        self.notes.set_text(t("Перетащите виджет  ·  ▾ Форма, размер и цвет","Drag  ·  ▾ Shape, size and color","拖动  ·  ▾ 形状、大小和颜色"))
         self.updating=False
 
     def changed(self,switch,_,key):
@@ -669,6 +718,8 @@ class Widgets(Gtk.Application):
         old=self.options
         self.options=data
         if self.controls:self.sync()
+        if key in ("theme","colors"):self.colorize()
+        if key=="colors":return
         if key=="theme":
             for w in self.windows.values():
                 ctx=w.get_style_context()

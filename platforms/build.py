@@ -18,10 +18,10 @@ sys.dont_write_bytecode = True
 import package as deb
 
 PROFILES = json.loads((HERE/"profiles.json").read_text())
-LABEL = "OPPC OS 0.3.2 Dev 5"
-PREFIX = "OPPC-v0.3.2-Dev5"
-DISPLAY = "v0.3.2 Dev 5"
-VERSION = "2.6-8~dev5"
+LABEL = "OPPC OS 0.3.3 Preview 1"
+PREFIX = "OPPC-v0.3.3-Preview1"
+DISPLAY = "v0.3.3 Preview 1"
+VERSION = "2.6-9~preview1"
 
 
 def sha256(path):
@@ -55,11 +55,6 @@ def desktop(arch, dest, tmp):
     edit(control, "Depends: ca-certificates,", "Depends: xserver-xorg, xserver-xorg-video-all, xcape, gir1.2-vte-2.91, ca-certificates,")
     edit(control, "Recommends: gir1.2-vte-2.91, xcape, ", "Recommends: ")
     usr = stage/"usr"
-    for name in ("lad-settings", "oppc-report", "oppc-welcome"):
-        edit(usr/"bin"/name, "v0.3.0 Alpha 6", DISPLAY)
-    edit(usr/"lib/lad/visual.py", "v0.3.0 Alpha 6", DISPLAY)
-    edit(usr/"lib/lad/lan.py", 'return {"2.6-6~alpha6"',
-         'return {' + json.dumps(VERSION) + ':' + json.dumps(DISPLAY) + ',"2.6-8~dev4":"v0.3.2 Dev 4","2.6-8~dev3":"v0.3.2 Dev 3","2.6-8~dev2":"v0.3.2 Dev 2","2.6-8~dev1":"v0.3.2 Dev 1","2.6-7~dev2":"v0.3.1 Dev 2","2.6-7~dev1":"v0.3.1 Dev 1","2.6-6~alpha6"')
     edit(usr/"bin/oppc-backgrounds", 'names={"coast":',
          'names={"Orbi":t("Орби","Orbi","奥比"),"Deep-Space":t("Дальний космос","Deep Space","深空"),"coast":')
     edit(usr/"bin/oppc-backgrounds", 'glob("*.svg"))', 'glob("*.svg")),*sorted((root/"backgrounds").glob("*.png"))')

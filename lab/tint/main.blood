@@ -1,0 +1,33 @@
+namespace tint
+
+/// Map black to black, middle grey to the chosen channel and white to white.
+fn shade(channel: u64, light: u64) -> u64 {
+    if light <= 128 {
+        (channel * light + 64) / 128
+    } else {
+        channel + ((255 - channel) * (light - 128) + 63) / 127
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    try {
+        for channel in 0u64..256 {
+            for light in 0u64..256 {
+                let value = shade(channel, light)
+                std.sys.Stdio.write_out("$value\n")?
+            }
+        }
+        0
+    } catch { std.sys.IoError { .. } => 1 }
+}
+
+test "all tones are bounded, ordered and preserve anchors" {
+    for c in 0u64..256 {
+        assert shade(c, 0) == 0
+        assert shade(c, 128) == c
+        assert shade(c, 255) == 255
+        for l in 0u64..255 {
+            assert shade(c, l) <= shade(c, l + 1)
+        }
+    }
+}

@@ -65,6 +65,11 @@ def set_layout(layout):
 def write_panel():
     template = "meridian.tint2rc" if panel_layout() == "meridian" else "tint2rc"
     base = (SHARE / template).read_text(encoding="utf-8")
+    if (STATE/"appearance.json").exists():
+        from palette import accent,mix
+        c=accent()
+        base=base.replace("#57d8c5",c).replace("#b2f3e7",mix(c,"#ffffff",60))
+        base=base.replace("#18454e",mix(c,"#0d182a",72)).replace("#215465",mix(c,"#0d182a",62))
     items = []
     for entry in panel_pins():
         source = Path(entry)
